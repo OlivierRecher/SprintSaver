@@ -1,6 +1,6 @@
 # SprintSaver
 
-SprintSaver est un CLI TypeScript qui prend en charge les tickets GitLab `auto::ready` et livre une MR Ready. Les décisions sont figées dans `docs/adr/0001-architecture-sprintsaver-v1.md` : lis-le avant de changer un comportement.
+SprintSaver est un CLI TypeScript qui prend en charge les tickets GitLab `auto::ready` et livre une MR Ready. Vue d'ensemble : `docs/architecture.md`. Les décisions sont figées dans `docs/adr/0001-architecture-sprintsaver-v1.md` : lis-le avant de changer un comportement.
 
 ## Commandes
 

@@ -4,7 +4,7 @@ SprintSaver surveille des projets GitLab et prend en charge les tickets étiquet
 
 Le travail d'ingénierie est confié à des sessions Claude (Claude Agent SDK), une par phase. Chaque session est guidée par les skills de `skills/`. L'orchestration (statuts, boucles, plafonds, git, GitLab) est du code déterministe.
 
-Décisions d'architecture : [docs/adr/0001-architecture-sprintsaver-v1.md](docs/adr/0001-architecture-sprintsaver-v1.md).
+Découvrir le code : [docs/architecture.md](docs/architecture.md). Décisions et leurs raisons : [docs/adr/0001-architecture-sprintsaver-v1.md](docs/adr/0001-architecture-sprintsaver-v1.md).
 
 ## Prérequis
 
