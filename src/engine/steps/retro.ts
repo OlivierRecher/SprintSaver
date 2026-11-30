@@ -35,7 +35,10 @@ export async function retro(run: TicketRun): Promise<void> {
     );
     const dir = paths.run(run.key);
     await mkdir(dir, { recursive: true });
-    const lessons = res.output.lessons.length > 0 ? res.output.lessons.map((l) => `- ${l}`) : ["Aucune leçon : le ticket n'a pas coûté d'itération évitable."];
+    const lessons =
+      res.output.lessons.length > 0
+        ? res.output.lessons.map((l) => `- ${l}`)
+        : ["Aucune leçon : le ticket n'a pas coûté d'itération évitable."];
     await writeFile(join(dir, "retro.md"), [`# Rétro ${run.key}`, "", ...lessons, ""].join("\n"), "utf8");
     const patch = res.output.patch.trim();
     if (patch) {
@@ -69,7 +72,10 @@ export async function proposeLaunchRecipe(run: TicketRun, recipe: string): Promi
     await mkdir(dir, { recursive: true });
     const patchPath = join(dir, "launch-recipe.patch");
     await writeFile(patchPath, patch, "utf8");
-    log.info({ ticket: run.key, patch: patchPath }, `Recette de lancement proposée dans ${patchPath} (git apply dans ${skillsRepoRoot(run)})`);
+    log.info(
+      { ticket: run.key, patch: patchPath },
+      `Recette de lancement proposée dans ${patchPath} (git apply dans ${skillsRepoRoot(run)})`,
+    );
   } catch (err) {
     log.warn({ ticket: run.key, err: errorMessage(err) }, "Recette de lancement non écrite");
   }

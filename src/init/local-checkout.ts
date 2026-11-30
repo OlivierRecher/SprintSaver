@@ -36,7 +36,9 @@ const SKIP_DIRS = new Set([
 
 /** Dossiers usuels de code sous le dossier personnel. `SPRINTSAVER_CHECKOUT_ROOTS` (séparés par `:`) les remplace. */
 export function defaultCheckoutRoots(home = homedir(), env: NodeJS.ProcessEnv = process.env): string[] {
-  const fromEnv = env.SPRINTSAVER_CHECKOUT_ROOTS?.split(delimiter).map((s) => s.trim()).filter(Boolean);
+  const fromEnv = env.SPRINTSAVER_CHECKOUT_ROOTS?.split(delimiter)
+    .map((s) => s.trim())
+    .filter(Boolean);
   if (fromEnv?.length) return fromEnv.map((r) => (r.startsWith("~/") ? join(home, r.slice(2)) : resolve(r)));
   return [
     "code",
@@ -54,7 +56,9 @@ export function defaultCheckoutRoots(home = homedir(), env: NodeJS.ProcessEnv = 
     "repos",
     "Documents",
     "Desktop",
-  ].map((d) => join(home, d)).concat(home);
+  ]
+    .map((d) => join(home, d))
+    .concat(home);
 }
 
 /**

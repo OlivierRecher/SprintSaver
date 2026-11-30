@@ -3,6 +3,7 @@
  * sans le bruit. Partagé par la vérification d'`init` et la boucle CI du moteur.
  */
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: séquences ANSI (ESC, BEL) à retirer
 export const ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07/g;
 const IMPORTANT_RE =
   /\b(error|errors|erreur|err!|fail|failed|failure|failures|failing|exception|traceback|fatal|panic|not found|cannot|can't|could not|unable|denied|missing|unsupported|incompatible|requires?|required|expected|assert\w*|mismatch|undefined|refused|timeout|timed out|killed)\b|✗|✘|×/i;
@@ -14,7 +15,14 @@ function cleanLines(output: string): string[] {
   return output
     .replace(ANSI_RE, "")
     .split("\n")
-    .map((l) => (l.split("\r").filter((x) => x.trim().length > 0).pop() ?? "").trimEnd());
+    .map((l) =>
+      (
+        l
+          .split("\r")
+          .filter((x) => x.trim().length > 0)
+          .pop() ?? ""
+      ).trimEnd(),
+    );
 }
 
 /**

@@ -169,11 +169,7 @@ export async function createLabel(
 /** Noms des entrées à la racine du dépôt (fichiers et dossiers). [] si dépôt vide. */
 export async function listRootTree(rest: GitLabRest, projectId: number, ref: string): Promise<string[]> {
   try {
-    const tree = await rest.paginate<{ name: string; type: "blob" | "tree" }>(
-      `/projects/${pid(projectId)}/repository/tree`,
-      { ref },
-      5,
-    );
+    const tree = await rest.paginate<{ name: string; type: "blob" | "tree" }>(`/projects/${pid(projectId)}/repository/tree`, { ref }, 5);
     return tree.map((t) => t.name);
   } catch (err) {
     if (err instanceof GitLabHttpError && err.status === 404) return [];
@@ -182,12 +178,7 @@ export async function listRootTree(rest: GitLabRest, projectId: number, ref: str
 }
 
 /** Contenu brut d'un fichier, ou null s'il n'existe pas. */
-export async function readRepoFile(
-  rest: GitLabRest,
-  projectId: number,
-  path: string,
-  ref: string,
-): Promise<string | null> {
+export async function readRepoFile(rest: GitLabRest, projectId: number, path: string, ref: string): Promise<string | null> {
   try {
     return await rest.text(`/projects/${pid(projectId)}/repository/files/${encodeURIComponent(path)}/raw`, { ref });
   } catch (err) {
@@ -293,7 +284,7 @@ function detectPython(files: Set<string>): StackDetection {
     return { stack: "python", setupCommand: "poetry install", testCommand: "poetry run pytest", cowDirs: [] };
   }
   const install = files.has("requirements.txt")
-    ? ".venv/bin/pip install -r requirements.txt" + (files.has("requirements-dev.txt") ? " -r requirements-dev.txt" : "")
+    ? `.venv/bin/pip install -r requirements.txt${files.has("requirements-dev.txt") ? " -r requirements-dev.txt" : ""}`
     : ".venv/bin/pip install -e .";
   return {
     stack: "python",

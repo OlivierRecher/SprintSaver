@@ -221,7 +221,10 @@ describe("runWatch", () => {
       { project: config.projects[0]!, iid: 9, title: "q", labeledAt: "1" },
       { project: config.projects[0]!, iid: 10, title: "r", labeledAt: "2" },
     ];
-    expect(await nextTicket({ config, gitlab, store }, { exclude: new Set(["demo-4", "demo-9"]) })).toMatchObject({ iid: 10, source: "queue" });
+    expect(await nextTicket({ config, gitlab, store }, { exclude: new Set(["demo-4", "demo-9"]) })).toMatchObject({
+      iid: 10,
+      source: "queue",
+    });
   });
 
   it("ne purge pas si les transcripts sont désactivés et sort tout de suite si déjà arrêté", async () => {
@@ -398,9 +401,11 @@ describe("runWatch : commandes /saver", () => {
           queueMicrotask(fn);
           return () => undefined;
         },
-        processor: { async process() {
-          throw new Error("rien à traiter");
-        } },
+        processor: {
+          async process() {
+            throw new Error("rien à traiter");
+          },
+        },
         sleep: async (_ms, signal) => {
           await new Promise<void>((resolve) => {
             if (signal.aborted) return resolve();
@@ -426,9 +431,11 @@ describe("runWatch : commandes /saver", () => {
         gitlab,
         store: new MemoryStore(),
         commands: cmd.service,
-        processor: { async process() {
-          throw new Error("rien");
-        } },
+        processor: {
+          async process() {
+            throw new Error("rien");
+          },
+        },
         sleep: async () => ctrl.abort(),
       },
       { signal: ctrl.signal },

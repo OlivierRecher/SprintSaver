@@ -164,7 +164,7 @@ class Transcript {
     } catch {
       line = JSON.stringify({ type: "sprintsaver_unserializable", repr: String(entry) });
     }
-    await this.handle.appendFile(line + "\n", "utf8");
+    await this.handle.appendFile(`${line}\n`, "utf8");
   }
 
   async close(): Promise<void> {
@@ -196,12 +196,7 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
   const queryFn = (deps.queryFn ?? query) as QueryFn;
   const { config } = deps;
 
-  async function runSession(
-    phase: AgentPhase,
-    prompt: string,
-    options: Options,
-    transcript: Transcript | null,
-  ): Promise<SessionOutcome> {
+  async function runSession(phase: AgentPhase, prompt: string, options: Options, transcript: Transcript | null): Promise<SessionOutcome> {
     let result: SDKResultMessage | null = null;
     let lastText = "";
     const aborted = () => options.abortController?.signal.aborted === true;
@@ -327,7 +322,10 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
       let parsed = validate(req.outputSchema, first);
 
       if (!parsed.success) {
-        log.warn({ phase: req.phase, ticket: req.ticketKey, errors: parsed.error }, "sortie structurée invalide, relance sur la même session");
+        log.warn(
+          { phase: req.phase, ticket: req.ticketKey, errors: parsed.error },
+          "sortie structurée invalide, relance sur la même session",
+        );
         const retryPrompt =
           "Ta sortie structurée ne respecte pas le schéma attendu. Erreurs de validation :\n\n" +
           parsed.error +
@@ -336,13 +334,21 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
         const second = await runSession(
           req.phase,
           retryPrompt,
-          { ...options, resume: first.result.session_id, maxTurns: Math.min(OUTPUT_FIX_MAX_TURNS, options.maxTurns ?? OUTPUT_FIX_MAX_TURNS) },
+          {
+            ...options,
+            resume: first.result.session_id,
+            maxTurns: Math.min(OUTPUT_FIX_MAX_TURNS, options.maxTurns ?? OUTPUT_FIX_MAX_TURNS),
+          },
           transcript,
         );
         account(second.result);
         parsed = validate(req.outputSchema, second);
         if (!parsed.success) {
-          throw new AgentRunError(`Session ${req.phase} : sortie structurée invalide après relance :\n${parsed.error}`, req.phase, "invalid_output");
+          throw new AgentRunError(
+            `Session ${req.phase} : sortie structurée invalide après relance :\n${parsed.error}`,
+            req.phase,
+            "invalid_output",
+          );
         }
       }
 

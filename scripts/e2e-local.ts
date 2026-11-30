@@ -26,7 +26,17 @@ const { FakeGitLab, CallLog, makeIssue } = await import("../tests/helpers/fakes.
 const { paths } = await import("../src/config/paths.js");
 
 function git(cwd: string, ...a: string[]): string {
-  return execFileSync("git", a, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "seed", GIT_AUTHOR_EMAIL: "seed@example.invalid", GIT_COMMITTER_NAME: "seed", GIT_COMMITTER_EMAIL: "seed@example.invalid" } });
+  return execFileSync("git", a, {
+    cwd,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "seed",
+      GIT_AUTHOR_EMAIL: "seed@example.invalid",
+      GIT_COMMITTER_NAME: "seed",
+      GIT_COMMITTER_EMAIL: "seed@example.invalid",
+    },
+  });
 }
 
 // --- Dépôt cible : un mini projet Node avec un bug de formatage de prix -------------------------
@@ -37,7 +47,7 @@ mkdirSync(join(seed, "src"), { recursive: true });
 mkdirSync(join(seed, "test"), { recursive: true });
 writeFileSync(
   join(seed, "package.json"),
-  JSON.stringify({ name: "shop", type: "module", private: true, scripts: { test: "node --test" } }, null, 2) + "\n",
+  `${JSON.stringify({ name: "shop", type: "module", private: true, scripts: { test: "node --test" } }, null, 2)}\n`,
 );
 writeFileSync(
   join(seed, "src", "price.js"),
@@ -99,7 +109,14 @@ gitlab.issue = makeIssue({
 // Scénario --ci-fail : le premier pipeline échoue (et sa relance aussi) sur un job "lint" qui exige
 // une JSDoc @returns sur formatPrice. Exerce la boucle ci-fix et la re-review du delta.
 if (args.has("--ci-fail")) {
-  const failedJob = { id: 501, name: "lint", stage: "test", status: "failed", webUrl: "https://gitlab.example.com/job/501", allowFailure: false };
+  const failedJob = {
+    id: 501,
+    name: "lint",
+    stage: "test",
+    status: "failed",
+    webUrl: "https://gitlab.example.com/job/501",
+    allowFailure: false,
+  };
   const failed = {
     kind: "failed" as const,
     pipeline: { id: 900, status: "failed" as const, sha: "x", ref: "b", webUrl: "https://gitlab.example.com/pipelines/900" },
@@ -140,18 +157,25 @@ console.log(`Tests déclarés : ${state.tests.map((t) => `${t.name} [${t.criteri
 console.log(`Preuves : ${state.proofs.map((p) => `#${p.index}:${p.proven ? "ok" : "NON"}`).join(" ")}`);
 console.log(`Nits : ${state.nits.length}`);
 console.log("\nAppels GitLab :", calls.entries.join(" → "));
-console.log("\n--- Commentaires ---\n" + gitlab.comments.join("\n\n---\n"));
+console.log(`\n--- Commentaires ---\n${gitlab.comments.join("\n\n---\n")}`);
 const lastMr = gitlab.mrUpdates.at(-1)?.patch;
 if (lastMr) console.log(`\n--- MR finale : ${lastMr.title}\n${lastMr.description}`);
-console.log("\n--- Description finale du ticket ---\n" + gitlab.issue.description);
+console.log(`\n--- Description finale du ticket ---\n${gitlab.issue.description}`);
 const verify = join(root, "verify");
 execFileSync("git", ["clone", "-q", origin, verify]);
 const branch = state.branch;
-console.log(`\n--- git log ${branch} ---\n` + git(verify, "log", "--format=%h %an <%ae> %s%n%b", `origin/${branch}`, "--not", "origin/main"));
+console.log(
+  `\n--- git log ${branch} ---\n${git(verify, "log", "--format=%h %an <%ae> %s%n%b", `origin/${branch}`, "--not", "origin/main")}`,
+);
 console.log("--- tests sur la branche poussée ---");
 git(verify, "checkout", "-q", branch);
 try {
-  console.log(execFileSync("npm", ["test"], { cwd: verify, encoding: "utf8" }).split("\n").filter((l) => /^(# |ℹ )(tests|pass|fail) /.test(l)).join("\n"));
+  console.log(
+    execFileSync("npm", ["test"], { cwd: verify, encoding: "utf8" })
+      .split("\n")
+      .filter((l) => /^(# |ℹ )(tests|pass|fail) /.test(l))
+      .join("\n"),
+  );
 } catch (e) {
   console.log("ÉCHEC des tests sur la branche :", (e as { stdout?: string }).stdout?.slice(-2000));
 }
@@ -159,7 +183,7 @@ const runDir = paths.run(state.key);
 if (existsSync(runDir)) {
   console.log(`\nRuns : ${runDir} → ${readdirSync(runDir).join(", ")}`);
   const retro = join(runDir, "retro.md");
-  if (existsSync(retro)) console.log("\n--- retro.md ---\n" + readFileSync(retro, "utf8"));
+  if (existsSync(retro)) console.log(`\n--- retro.md ---\n${readFileSync(retro, "utf8")}`);
 }
 console.log(`\nWorktree supprimé : ${!existsSync(state.worktreePath)}`);
 

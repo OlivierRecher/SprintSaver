@@ -8,7 +8,14 @@ import { AgentRunError, type GitLabApi } from "../../src/contracts.js";
 import { ConfigSchema, OPUS, SONNET, type ProjectConfig } from "../../src/config/schema.js";
 import { killTrackedProcessGroups, trackedProcessGroups } from "../../src/process-groups.js";
 import { projectCommandEnv } from "../../src/process-env.js";
-import { createAgentRunner, parseJsonFromText, sessionEnv, spawnDetachedClaude, type QueryFn, type SpawnFn } from "../../src/agent/runner.js";
+import {
+  createAgentRunner,
+  parseJsonFromText,
+  sessionEnv,
+  spawnDetachedClaude,
+  type QueryFn,
+  type SpawnFn,
+} from "../../src/agent/runner.js";
 
 const project = { name: "webapp", id: 42, path: "g/webapp" } as ProjectConfig;
 const Output = z.object({ files: z.array(z.string()), count: z.number().int() });
@@ -191,9 +198,11 @@ describe("createAgentRunner", () => {
     const runner = createAgentRunner({ config: config(), gitlab, queryFn: q.fn, skillsRoot, claudeExecutable: CLAUDE });
     const base = `${wt}.avant`;
     await runner.run(request({ extraWritableRoots: [base] }));
-    const hook = (q.calls[0]?.options as Options).hooks!.PreToolUse![0]!.hooks[0]!;
+    const hook = (q.calls[0]!.options as Options).hooks!.PreToolUse![0]!.hooks[0]!;
     const call = (file_path: string) =>
-      hook({ hook_event_name: "PreToolUse", tool_name: "Write", tool_input: { file_path } } as never, undefined, { signal: new AbortController().signal });
+      hook({ hook_event_name: "PreToolUse", tool_name: "Write", tool_input: { file_path } } as never, undefined, {
+        signal: new AbortController().signal,
+      });
     expect(await call(`${base}/dist/a.js`)).toEqual({});
     expect(await call("/etc/hosts")).toHaveProperty("hookSpecificOutput.permissionDecision", "deny");
   });
@@ -218,7 +227,7 @@ describe("createAgentRunner", () => {
     expect(opts.hooks?.PreToolUse).toHaveLength(1);
     expect(Object.keys(opts.mcpServers ?? {})).toEqual(["gitlab"]);
     expect(opts.outputFormat?.type).toBe("json_schema");
-    expect((opts.outputFormat?.schema as { type?: string }).type).toBe("object");
+    expect((opts.outputFormat!.schema as { type?: string }).type).toBe("object");
     const sp = opts.systemPrompt as { type: string; preset: string; append: string };
     expect(sp.type).toBe("preset");
     expect(sp.preset).toBe("claude_code");
@@ -242,11 +251,17 @@ describe("createAgentRunner", () => {
     const review = await runner.run(request({ phase: "review" }));
     expect(q.calls[0]?.options?.extraArgs).toEqual({ chrome: null });
     expect(review.skillsLoaded).toEqual(["phases/review", "tools/chrome"]);
-    expect((q.calls[0]?.options?.systemPrompt as { append: string }).append).toContain("Skill navigateur.");
+    expect((q.calls[0]!.options!.systemPrompt as { append: string }).append).toContain("Skill navigateur.");
     const impl = await runner.run(request());
     expect(q.calls[1]?.options?.extraArgs).toEqual({ "no-chrome": null });
     expect(impl.skillsLoaded).toEqual(["phases/implement"]);
-    const off = createAgentRunner({ config: config({ chrome: { enabled: false } }), gitlab, queryFn: q.fn, skillsRoot, claudeExecutable: CLAUDE });
+    const off = createAgentRunner({
+      config: config({ chrome: { enabled: false } }),
+      gitlab,
+      queryFn: q.fn,
+      skillsRoot,
+      claudeExecutable: CLAUDE,
+    });
     expect((await off.run(request({ phase: "review" }))).skillsLoaded).toEqual(["phases/review"]);
     expect(q.calls[2]?.options?.extraArgs).toEqual({ "no-chrome": null });
   });
@@ -285,7 +300,13 @@ describe("createAgentRunner", () => {
 
   it("utilise Sonnet et effort medium pour mr-writeup, et respecte la surcharge de modèle", async () => {
     const q = fakeQuery([[success({ files: [], count: 0 })], [success({ files: [], count: 0 })]]);
-    const runner = createAgentRunner({ config: config({ models: { implement: "claude-custom" } }), gitlab, queryFn: q.fn, skillsRoot, claudeExecutable: CLAUDE });
+    const runner = createAgentRunner({
+      config: config({ models: { implement: "claude-custom" } }),
+      gitlab,
+      queryFn: q.fn,
+      skillsRoot,
+      claudeExecutable: CLAUDE,
+    });
     await runner.run(request({ phase: "mr-writeup" }));
     await runner.run(request());
     expect(q.calls[0]?.options?.model).toBe(SONNET);
@@ -347,11 +368,24 @@ describe("createAgentRunner", () => {
   });
 
   it("échoue en execution_error sur une autre erreur ou un flux sans result", async () => {
-    const runner1 = createAgentRunner({ config: config(), gitlab, queryFn: fakeQuery([[errorResult("error_during_execution")]]).fn, skillsRoot, claudeExecutable: CLAUDE });
+    const runner1 = createAgentRunner({
+      config: config(),
+      gitlab,
+      queryFn: fakeQuery([[errorResult("error_during_execution")]]).fn,
+      skillsRoot,
+      claudeExecutable: CLAUDE,
+    });
     await expect(runner1.run(request())).rejects.toMatchObject({ reason: "execution_error" });
-    const runner2 = createAgentRunner({ config: config(), gitlab, queryFn: fakeQuery([[assistant("…")]]).fn, skillsRoot, claudeExecutable: CLAUDE });
+    const runner2 = createAgentRunner({
+      config: config(),
+      gitlab,
+      queryFn: fakeQuery([[assistant("…")]]).fn,
+      skillsRoot,
+      claudeExecutable: CLAUDE,
+    });
     await expect(runner2.run(request())).rejects.toMatchObject({ reason: "execution_error" });
     const throwing: QueryFn = () =>
+      // biome-ignore lint/correctness/useYield: générateur qui échoue avant tout message
       (async function* (): AsyncGenerator<SDKMessage> {
         throw new Error("spawn claude ENOENT");
       })();
@@ -390,20 +424,23 @@ describe("spawnDetachedClaude", () => {
     expect(out).toBe("ok");
   });
 
-  it.skipIf(process.platform === "win32")("processus détaché suivi : tué avec son groupe si SprintSaver quitte, plus suivi une fois terminé", async () => {
-    const child = spawnDetachedClaude({
-      command: process.execPath,
-      args: ["-e", "setTimeout(() => {}, 30000)"],
-      env: { ...process.env },
-      signal: new AbortController().signal,
-    });
-    const pid = (child as unknown as { pid?: number }).pid;
-    const exited = new Promise<NodeJS.Signals | null>((r) => child.once("exit", (_c, sig) => r(sig)));
-    expect(trackedProcessGroups()).toContain(pid);
-    killTrackedProcessGroups("SIGTERM"); // ce que font la sortie forcée et le hook de sortie
-    expect(await exited).toBe("SIGTERM");
-    expect(trackedProcessGroups()).not.toContain(pid);
-  });
+  it.skipIf(process.platform === "win32")(
+    "processus détaché suivi : tué avec son groupe si SprintSaver quitte, plus suivi une fois terminé",
+    async () => {
+      const child = spawnDetachedClaude({
+        command: process.execPath,
+        args: ["-e", "setTimeout(() => {}, 30000)"],
+        env: { ...process.env },
+        signal: new AbortController().signal,
+      });
+      const pid = (child as unknown as { pid?: number }).pid;
+      const exited = new Promise<NodeJS.Signals | null>((r) => child.once("exit", (_c, sig) => r(sig)));
+      expect(trackedProcessGroups()).toContain(pid);
+      killTrackedProcessGroups("SIGTERM"); // ce que font la sortie forcée et le hook de sortie
+      expect(await exited).toBe("SIGTERM");
+      expect(trackedProcessGroups()).not.toContain(pid);
+    },
+  );
 });
 
 describe("parseJsonFromText", () => {

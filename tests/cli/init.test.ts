@@ -90,7 +90,6 @@ describe("jeton de projet dans init (ADR, amendement 1)", () => {
     expect(defaults).toEqual(["ancien", undefined]);
     expect(said.join("\n")).toMatch(/« olivir » introuvable/);
   });
-
 });
 
 describe("resolveHumanUser : recherche d'utilisateurs refusée", () => {
@@ -98,10 +97,16 @@ describe("resolveHumanUser : recherche d'utilisateurs refusée", () => {
     const ff = fakeFetch([{ path: "/users", respond: { status: 404, json: {} } }]);
     const rest = createGitLabRest("https://gitlab.example.com", "t", { fetch: ff.fetch, sleep: async () => {}, retryDelayMs: 1 });
     const said: string[] = [];
-    const user = await resolveHumanUser(rest, async () => "@olivier.recher", undefined, (s) => said.push(s), async (u) => {
-      expect(u).toBe("olivier.recher");
-      return 1234;
-    });
+    const user = await resolveHumanUser(
+      rest,
+      async () => "@olivier.recher",
+      undefined,
+      (s) => said.push(s),
+      async (u) => {
+        expect(u).toBe("olivier.recher");
+        return 1234;
+      },
+    );
     expect(user).toEqual({ id: 1234, username: "olivier.recher", name: "olivier.recher" });
     expect(said.join("\n")).toMatch(/HTTP 404.*Indique ton id/);
   });
@@ -121,7 +126,9 @@ describe("connexion glab dans init (ADR, amendement 2)", () => {
   const quiet = () => {};
 
   it("glab absent : erreur explicite qui dit comment l'installer", async () => {
-    const err = await ensureGlabConnection("gitlab.com", { exec: fakeGlab({ installed: false, loggedIn: false }), say: quiet }).catch((e: unknown) => e);
+    const err = await ensureGlabConnection("gitlab.com", { exec: fakeGlab({ installed: false, loggedIn: false }), say: quiet }).catch(
+      (e: unknown) => e,
+    );
     expect(err).toBeInstanceOf(GlabAuthError);
     expect((err as Error).message).toMatch(/brew install glab/);
   });
@@ -231,8 +238,22 @@ describe("runInit avec l'agent de configuration", () => {
     await rm(home, { recursive: true, force: true });
   });
 
-  const shop = { id: 7, name: "shop", path_with_namespace: "team/shop", http_url_to_repo: "https://gitlab.example.com/team/shop.git", web_url: "https://gitlab.example.com/team/shop", default_branch: "main" };
-  const api = { ...shop, id: 9, name: "api", path_with_namespace: "team/api", http_url_to_repo: "https://gitlab.example.com/team/api.git", web_url: "https://gitlab.example.com/team/api" };
+  const shop = {
+    id: 7,
+    name: "shop",
+    path_with_namespace: "team/shop",
+    http_url_to_repo: "https://gitlab.example.com/team/shop.git",
+    web_url: "https://gitlab.example.com/team/shop",
+    default_branch: "main",
+  };
+  const api = {
+    ...shop,
+    id: 9,
+    name: "api",
+    path_with_namespace: "team/api",
+    http_url_to_repo: "https://gitlab.example.com/team/api.git",
+    web_url: "https://gitlab.example.com/team/api",
+  };
 
   function gitlab(over: FakeRoute[] = []) {
     return fakeFetch([
@@ -243,21 +264,52 @@ describe("runInit avec l'agent de configuration", () => {
       { path: "/projects/team/shop", respond: { json: shop } },
       { path: "/projects/7", respond: { json: shop } },
       { path: "/projects/9", respond: { json: api } },
-      { path: "/projects/7/labels", respond: { json: [{ name: "bug", color: "#f00" }, { name: "feature", color: "#00f" }] } },
+      {
+        path: "/projects/7/labels",
+        respond: {
+          json: [
+            { name: "bug", color: "#f00" },
+            { name: "feature", color: "#00f" },
+          ],
+        },
+      },
       { method: "POST", path: "/projects/7/labels", respond: { status: 201, json: {} } },
-      { path: "/projects/7/ci/lint", respond: { json: { valid: true, merged_yaml: "test:\n  image: python:3.10\n  script: [make test]\n" } } },
-      { path: "/projects/7/repository/tree", respond: { json: [{ name: "package.json", type: "blob" }, { name: "package-lock.json", type: "blob" }] } },
+      {
+        path: "/projects/7/ci/lint",
+        respond: { json: { valid: true, merged_yaml: "test:\n  image: python:3.10\n  script: [make test]\n" } },
+      },
+      {
+        path: "/projects/7/repository/tree",
+        respond: {
+          json: [
+            { name: "package.json", type: "blob" },
+            { name: "package-lock.json", type: "blob" },
+          ],
+        },
+      },
       { path: "/projects/7/repository/files/package.json/raw", respond: { text: JSON.stringify({ scripts: { test: "vitest run" } }) } },
       {
         method: "POST",
         path: "/api/graphql",
-        respond: { json: { data: { project: { workItemTypes: { nodes: [{ name: "Issue", widgetDefinitions: [{ allowedStatuses: [{ id: "gid://s/2", name: "In progress" }] }] }] } } } } },
+        respond: {
+          json: {
+            data: {
+              project: {
+                workItemTypes: {
+                  nodes: [{ name: "Issue", widgetDefinitions: [{ allowedStatuses: [{ id: "gid://s/2", name: "In progress" }] }] }],
+                },
+              },
+            },
+          },
+        },
       },
     ]);
   }
 
   const glab: ExecFn = async (_cmd, args) =>
-    args[0] === "--version" ? { code: 0, stdout: "glab 1.60.0\n", stderr: "" } : { code: 0, stdout: "", stderr: "  ✓ Token: glpat-test-token\n" };
+    args[0] === "--version"
+      ? { code: 0, stdout: "glab 1.60.0\n", stderr: "" }
+      : { code: 0, stdout: "", stderr: "  ✓ Token: glpat-test-token\n" };
 
   /** Session simulée : appelle verify_commands comme le ferait le sous-agent, puis rend la proposition. */
   function agentSession(proposal: AgentProposal, verifyArgs?: Record<string, unknown>) {
@@ -267,10 +319,24 @@ describe("runInit avec l'agent de configuration", () => {
       return (async function* () {
         if (verifyArgs) {
           // API interne du serveur MCP du SDK : le test joue le rôle du modèle qui appelle l'outil.
-          const instance = (params.options!.mcpServers!.sprintsaver as unknown as { instance: { _registeredTools: Record<string, { handler: (a: unknown, e: unknown) => Promise<unknown> }> } }).instance;
+          const instance = (
+            params.options!.mcpServers!.sprintsaver as unknown as {
+              instance: { _registeredTools: Record<string, { handler: (a: unknown, e: unknown) => Promise<unknown> }> };
+            }
+          ).instance;
           await instance._registeredTools.verify_commands!.handler(verifyArgs, {});
         }
-        yield { type: "result", subtype: "success", is_error: false, num_turns: 20, duration_ms: 120_000, total_cost_usd: 0.6, session_id: "s", result: "", structured_output: proposal } as unknown as SDKMessage;
+        yield {
+          type: "result",
+          subtype: "success",
+          is_error: false,
+          num_turns: 20,
+          duration_ms: 120_000,
+          total_cost_usd: 0.6,
+          session_id: "s",
+          result: "",
+          structured_output: proposal,
+        } as unknown as SDKMessage;
       })();
     };
     return { queryFn, sessions };
@@ -324,11 +390,11 @@ describe("runInit avec l'agent de configuration", () => {
         const a = take(o.message);
         return a.hit ? Boolean(a.value) : (o.default ?? false);
       },
-      select: async <T,>(o: { message: string; choices: { name: string; value: T }[]; default?: T }) => {
+      select: async <T>(o: { message: string; choices: { name: string; value: T }[]; default?: T }) => {
         const a = take(o.message);
         return (a.hit ? a.value : (o.default ?? o.choices[0]!.value)) as T;
       },
-      checkbox: async <T,>(o: { message: string; choices: { name: string; value: T; checked?: boolean }[] }) => {
+      checkbox: async <T>(o: { message: string; choices: { name: string; value: T; checked?: boolean }[] }) => {
         const a = take(o.message);
         return (a.hit ? a.value : o.choices.filter((c) => c.checked).map((c) => c.value)) as T[];
       },
@@ -402,11 +468,19 @@ describe("runInit avec l'agent de configuration", () => {
     await mkdir(join(home, "ss"), { recursive: true });
     await writeFile(
       configPath,
-      YAML.stringify(ConfigSchema.parse({ gitlab: { url: "https://gitlab.example.com", username: "olivier", userId: 42 }, git: { authorName: "O. R.", authorEmail: "or@example.com" }, projects: [other] })),
+      YAML.stringify(
+        ConfigSchema.parse({
+          gitlab: { url: "https://gitlab.example.com", username: "olivier", userId: 42 },
+          git: { authorName: "O. R.", authorEmail: "or@example.com" },
+          projects: [other],
+        }),
+      ),
     );
     await runInit({ yes: true, projects: ["team/shop"], configPath }, d.deps);
 
-    const posts = ff.calls.filter((c) => c.method === "POST" && c.path === "/projects/7/labels").map((c) => (c.body as { name: string }).name);
+    const posts = ff.calls
+      .filter((c) => c.method === "POST" && c.path === "/projects/7/labels")
+      .map((c) => (c.body as { name: string }).name);
     expect(posts).toEqual(["sprintsaver::en-review", "sprintsaver::bloque", "auto::ready"]);
     const cfg = ConfigSchema.parse(YAML.parse(await readFile(configPath, "utf8")));
     expect(cfg.projects.map((p) => p.name)).toEqual(["api", "shop"]);
@@ -474,7 +548,15 @@ describe("runInit avec l'agent de configuration", () => {
     const configPath = join(home, "ss", "config.yaml");
     await runInit({ projects: ["team/shop"], configPath, agent: false }, { ...d.deps, prompter: s.prompter });
     expect(called).toBe(false);
-    for (const q of ["Nom court du projet", "Commande de setup", "Commande de build", "Commande de test", "Mode de test", "Statut « en cours »", "Labels désignant un ticket « bug »"]) {
+    for (const q of [
+      "Nom court du projet",
+      "Commande de setup",
+      "Commande de build",
+      "Commande de test",
+      "Mode de test",
+      "Statut « en cours »",
+      "Labels désignant un ticket « bug »",
+    ]) {
       expect(s.asked.some((a) => a.startsWith(q))).toBe(true);
     }
     const cfg = ConfigSchema.parse(YAML.parse(await readFile(configPath, "utf8")));

@@ -115,10 +115,22 @@ describe("fichiers ignorés du checkout local", () => {
   });
 
   it("dépendances, build et caches écartés", () => {
-    for (const p of ["node_modules/", "apps/web/node_modules/", ".venv/", "dist/", "build/x.js", ".next/", "app.log", "shop.egg-info/", ".DS_Store", "coverage/"]) {
+    for (const p of [
+      "node_modules/",
+      "apps/web/node_modules/",
+      ".venv/",
+      "dist/",
+      "build/x.js",
+      ".next/",
+      "app.log",
+      "shop.egg-info/",
+      ".DS_Store",
+      "coverage/",
+    ]) {
       expect(isDependencyOrBuildPath(p), p).toBe(true);
     }
-    for (const p of [".env", "apps/web/.env.local", "certs/", "config/local.yml", "secrets.json"]) expect(isDependencyOrBuildPath(p), p).toBe(false);
+    for (const p of [".env", "apps/web/.env.local", "certs/", "config/local.yml", "secrets.json"])
+      expect(isDependencyOrBuildPath(p), p).toBe(false);
   });
 
   it("liste les noms des fichiers ignorés d'un vrai dépôt git, sans contenu, avec les pendants d'exemples", async () => {

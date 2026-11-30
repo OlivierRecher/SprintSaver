@@ -83,9 +83,17 @@ export function statusChoices(
 
   let def: StatusChoice | undefined;
   if (prior?.kind === "native" && natives.some((n) => n.id === prior.id)) def = { ...prior };
-  else if (prior?.kind === "label") def = labels.includes(prior.name) ? { kind: "label", name: prior.name } : { kind: "create", name: prior.name };
+  else if (prior?.kind === "label")
+    def = labels.includes(prior.name) ? { kind: "label", name: prior.name } : { kind: "create", name: prior.name };
   if (!def) {
-    const nativeGuess = natives.find((n) => n.name === guessForRole(role, natives.map((x) => x.name)));
+    const nativeGuess = natives.find(
+      (n) =>
+        n.name ===
+        guessForRole(
+          role,
+          natives.map((x) => x.name),
+        ),
+    );
     const labelGuess = guessForRole(role, labels);
     def = nativeGuess
       ? { kind: "native", id: nativeGuess.id, name: nativeGuess.name }
@@ -95,12 +103,18 @@ export function statusChoices(
   }
   const defaultValue = choiceValue(def);
   // Ancien label disparu du projet : on propose de le recréer.
-  if (!choices.some((c) => c.value === defaultValue)) choices.unshift({ name: `Créer le label « ${(def as { name: string }).name} »`, value: defaultValue, choice: def });
+  if (!choices.some((c) => c.value === defaultValue))
+    choices.unshift({ name: `Créer le label « ${(def as { name: string }).name} »`, value: defaultValue, choice: def });
   return { choices, defaultValue };
 }
 
 /** Cible par défaut d'un rôle (statut natif, label existant ou label à créer), sans question. */
-export function defaultStatusTarget(role: StatusRoleName, natives: NativeStatus[], labels: string[], prior: StatusTarget | undefined): StatusTarget {
+export function defaultStatusTarget(
+  role: StatusRoleName,
+  natives: NativeStatus[],
+  labels: string[],
+  prior: StatusTarget | undefined,
+): StatusTarget {
   const { choices, defaultValue } = statusChoices(role, natives, labels, prior);
   const c = choices.find((x) => x.value === defaultValue)!.choice;
   if (c.kind === "native") return c;
@@ -187,7 +201,12 @@ function defaultName(ctx: ProposalContext): string {
 function toRequirements(toolchain: ToolchainEntry[]): ToolchainRequirement[] | undefined {
   const req = toolchain
     .filter((t) => t.tool.trim() && t.required.trim())
-    .map((t) => ({ tool: t.tool.trim(), required: t.required.trim(), source: t.source.trim(), ...(t.pinnedBy.trim() ? { pinnedBy: t.pinnedBy.trim() } : {}) }));
+    .map((t) => ({
+      tool: t.tool.trim(),
+      required: t.required.trim(),
+      source: t.source.trim(),
+      ...(t.pinnedBy.trim() ? { pinnedBy: t.pinnedBy.trim() } : {}),
+    }));
   return req.length ? req : undefined;
 }
 
@@ -321,7 +340,8 @@ export function labelsToCreate(config: ProjectConfig, existing: string[], trigge
   };
   for (const role of STATUS_ROLES) {
     const t = config.status[role];
-    if (t.kind === "label") add({ name: t.name, color: DEFAULT_STATUS_LABELS[role].color, description: DEFAULT_STATUS_LABELS[role].description });
+    if (t.kind === "label")
+      add({ name: t.name, color: DEFAULT_STATUS_LABELS[role].color, description: DEFAULT_STATUS_LABELS[role].description });
   }
   for (const type of ["bug", "feature"] as const) {
     for (const l of config.typeLabels[type]) add({ name: l, color: TYPE_LABEL_COLORS[type], description: `Ticket de type ${type}.` });
@@ -405,10 +425,18 @@ export function formatProposal(p: ProjectProposal, toCreate: LabelSpec[]): strin
   const current = currentVerification(p);
   if (current) {
     lines.push(`  Vérification réelle  : ${VERDICT_LABEL[current.verdict]} (tentative ${current.attempt}).`);
-    lines.push(...formatReport(current).split("\n").slice(1).map((l) => `    ${l}`).slice(0, 40));
+    lines.push(
+      ...formatReport(current)
+        .split("\n")
+        .slice(1)
+        .map((l) => `    ${l}`)
+        .slice(0, 40),
+    );
   } else if (p.reports.length > 0) {
     const last = p.reports.at(-1)!;
-    lines.push(`  Vérification réelle  : les commandes ont changé depuis la dernière vérification (${VERDICT_LABEL[last.verdict]}) : non vérifiées.`);
+    lines.push(
+      `  Vérification réelle  : les commandes ont changé depuis la dernière vérification (${VERDICT_LABEL[last.verdict]}) : non vérifiées.`,
+    );
   } else {
     lines.push("  Vérification réelle  : commandes non vérifiées.");
   }

@@ -204,7 +204,18 @@ describe("parcours nominal", () => {
     expect(state.tests).toHaveLength(2);
     expect(state.nits).toHaveLength(1);
     expect(state.pickupCommented).toBe(true);
-    for (const phase of ["picked", "prepared", "analysed", "tests_written", "implemented", "tests_green", "reviewed", "pushed", "ci_green", "finalized"]) {
+    for (const phase of [
+      "picked",
+      "prepared",
+      "analysed",
+      "tests_written",
+      "implemented",
+      "tests_green",
+      "reviewed",
+      "pushed",
+      "ci_green",
+      "finalized",
+    ]) {
       expect(h.store.savedPhases).toContain(phase);
     }
 
@@ -323,7 +334,10 @@ describe("boucles", () => {
   it("review avec un bloquant puis OK", async () => {
     const h = harness();
     h.agent.on("review", [
-      { findings: [{ severity: "blocking", category: "bug", file: "src/cart.ts", line: 3, description: "division par zéro" }], summary: "" },
+      {
+        findings: [{ severity: "blocking", category: "bug", file: "src/cart.ts", line: 3, description: "division par zéro" }],
+        summary: "",
+      },
       { findings: [], summary: "ok" },
     ]);
     const state = await h.run();
@@ -350,8 +364,18 @@ describe("boucles", () => {
   it("critère non prouvé : devient un finding bloquant puis review-fix", async () => {
     const h = harness();
     h.agent.on("verify-criteria", [
-      { proofs: [{ index: 0, proven: true, tests: ["t"], reason: "ok" }, { index: 1, proven: false, tests: [], reason: "n'asserte pas l'arrondi" }] },
-      { proofs: [{ index: 0, proven: true, tests: ["t"], reason: "ok" }, { index: 1, proven: true, tests: ["t2"], reason: "ok" }] },
+      {
+        proofs: [
+          { index: 0, proven: true, tests: ["t"], reason: "ok" },
+          { index: 1, proven: false, tests: [], reason: "n'asserte pas l'arrondi" },
+        ],
+      },
+      {
+        proofs: [
+          { index: 0, proven: true, tests: ["t"], reason: "ok" },
+          { index: 1, proven: true, tests: ["t2"], reason: "ok" },
+        ],
+      },
     ]);
     const state = await h.run();
     expect(state.phase).toBe("finalized");
@@ -410,7 +434,7 @@ describe("CI", () => {
     h.gitlab.pipelineOutcomes = [ciFailed([job("db", 41), job("app", 42)])];
     h.gitlab.base = basePipeline("failed");
     h.gitlab.baseFailedJobs = [job("db", 900), job("edge-functions", 901)];
-    h.gitlab.jobLogs.set(41, "$ psql -f schema.sql\nERROR: relation \"events\" does not exist\nJob failed: exit code 1");
+    h.gitlab.jobLogs.set(41, '$ psql -f schema.sql\nERROR: relation "events" does not exist\nJob failed: exit code 1');
     const state = await h.run();
     expect(state.phase).toBe("blocked");
     expect(state.blockedReason).toMatch(/CI de main cassée/);
@@ -631,7 +655,10 @@ describe("run --accept-ci", () => {
     expect(state.blockedByCi).toBeUndefined();
     expect(h.agent.phases().slice(phasesBefore)).toEqual(["mr-writeup", "retro"]);
     expect(h.log.count("gitlab.waitForPipeline")).toBe(waitsBefore);
-    const description = h.gitlab.mrUpdates.map((u) => u.patch.description).filter(Boolean).at(-1)!;
+    const description = h.gitlab.mrUpdates
+      .map((u) => u.patch.description)
+      .filter(Boolean)
+      .at(-1)!;
     expect(description).toContain("**CI rouge acceptée manuellement**");
     expect(h.gitlab.comments.at(-1)).toContain("**MR prête à relire**");
   });
@@ -656,7 +683,9 @@ describe("run --accept-ci", () => {
       throw new Error("setup KO");
     };
     expect((await h.run()).phase).toBe("blocked");
-    await expect(h.run({ manual: true, acceptCi: true })).rejects.toThrow(/--accept-ci ne s'applique qu'à un ticket arrêté ou bloqué pendant la CI/);
+    await expect(h.run({ manual: true, acceptCi: true })).rejects.toThrow(
+      /--accept-ci ne s'applique qu'à un ticket arrêté ou bloqué pendant la CI/,
+    );
   });
 
   it("une reprise normale d'un ticket bloqué par la CI repart de l'analyse, sans acceptation", async () => {
@@ -730,7 +759,15 @@ describe("CI et reprise (push avant attente, pipeline introuvable)", () => {
     const saved = await stateAt("pushed");
     const h = harness({ config: { retro: { enabled: false } } });
     // Crash entre le commit fix(ci) et la fin de la review du delta : reviewedSha est l'ancien HEAD.
-    await h.store.save({ ...saved, mrIid: 5, mrUrl: "https://mr/5", ciSeen: true, ciGreenSha: undefined, reviewedSha: "sha2", proofsStale: true });
+    await h.store.save({
+      ...saved,
+      mrIid: 5,
+      mrUrl: "https://mr/5",
+      ciSeen: true,
+      ciGreenSha: undefined,
+      reviewedSha: "sha2",
+      proofsStale: true,
+    });
     h.git.head = "fixci1";
     const state = await h.run();
     expect(state.phase).toBe("finalized");
@@ -782,7 +819,10 @@ describe("CI et reprise (push avant attente, pipeline introuvable)", () => {
     expect(h.log.count("gitlab.retryJobsAndWait")).toBe(0);
     expect(h.log.count("gitlab.latestFinishedPipeline")).toBe(0);
     expect(h.agent.phases()).not.toContain("ci-fix");
-    const description = h.gitlab.mrUpdates.map((u) => u.patch.description).filter(Boolean).at(-1)!;
+    const description = h.gitlab.mrUpdates
+      .map((u) => u.patch.description)
+      .filter(Boolean)
+      .at(-1)!;
     expect(description).toContain("**CI non exécutée**");
     expect(description).toContain("https://gitlab.example.com/p/7");
   });
@@ -813,7 +853,10 @@ describe("CI et reprise (push avant attente, pipeline introuvable)", () => {
     const state = await h.run();
     expect(state.phase).toBe("finalized");
     expect(state.ciNoRunnerPipelineUrl).toBeUndefined();
-    const description = h.gitlab.mrUpdates.map((u) => u.patch.description).filter(Boolean).at(-1)!;
+    const description = h.gitlab.mrUpdates
+      .map((u) => u.patch.description)
+      .filter(Boolean)
+      .at(-1)!;
     expect(description).not.toContain("CI non exécutée");
   });
 
@@ -1147,7 +1190,15 @@ describe("reprises robustes : review due, rebase interrompu, livraison idempoten
   it("avant la rédaction de la MR : preuves périmées sur un HEAD déjà vert → review du delta et vérification refaites", async () => {
     const saved = await stateAt("ci_green");
     const h = harness({ config: { retro: { enabled: false } } });
-    await h.store.save({ ...saved, mrIid: 5, mrUrl: "https://mr/5", ciSeen: true, reviewedSha: "sha2", ciGreenSha: "fixci1", proofsStale: true });
+    await h.store.save({
+      ...saved,
+      mrIid: 5,
+      mrUrl: "https://mr/5",
+      ciSeen: true,
+      reviewedSha: "sha2",
+      ciGreenSha: "fixci1",
+      proofsStale: true,
+    });
     h.git.head = "fixci1";
     h.agent.on("verify-criteria", () => ({
       proofs: [
@@ -1277,7 +1328,13 @@ describe("reprises robustes : review due, rebase interrompu, livraison idempoten
     expect(h.log.count("gitlab.setStatus:inReview")).toBe(1);
     expect(h.gitlab.comments).toHaveLength(1);
     expect(h.gitlab.comments[0]).toContain("**MR prête à relire** : https://mr/5");
-    expect(state.deliverySteps).toMatchObject({ mrReady: true, boxesChecked: true, statusSet: true, commented: true, worktreeRemoved: true });
+    expect(state.deliverySteps).toMatchObject({
+      mrReady: true,
+      boxesChecked: true,
+      statusSet: true,
+      commented: true,
+      worktreeRemoved: true,
+    });
   });
 
   it("livraison reprise après le commentaire : pas de second commentaire ni de second statut", async () => {
@@ -1327,14 +1384,23 @@ describe("avant / après dans la MR (ADR, amendement 3)", () => {
       changeKinds: ["endpoint"],
       uiScreens: [],
       dataChanges: [
-        { subject: "GET /api/cart", kind: "endpoint", change: "modified", before: '{\n  "total": 12.3\n}', after: '{\n  "total": 12.30\n}', note: "" },
+        {
+          subject: "GET /api/cart",
+          kind: "endpoint",
+          change: "modified",
+          before: '{\n  "total": 12.3\n}',
+          after: '{\n  "total": 12.30\n}',
+          note: "",
+        },
       ],
     }));
     const st = await h.run();
     expect(st.phase).toBe("finalized");
     expect(h.agent.phases()).not.toContain("ui-captures");
     expect(h.git.baseWorktrees).toEqual([]);
-    expect(finalDescription(h)).toContain('### `GET /api/cart` (API, modifié)\n\n```diff\n {\n-  "total": 12.3\n+  "total": 12.30\n }\n```');
+    expect(finalDescription(h)).toContain(
+      '### `GET /api/cart` (API, modifié)\n\n```diff\n {\n-  "total": 12.3\n+  "total": 12.30\n }\n```',
+    );
   });
 
   it("recette de lancement rendue par les captures : patch proposé sur le skill projet, sans effet sur la MR", async () => {
@@ -1367,7 +1433,14 @@ describe("avant / après dans la MR (ADR, amendement 3)", () => {
       writesCaptures(
         { ".sprintsaver/captures/1-avant.png": "png-a", ".sprintsaver/captures/1-apres.png": "png-b" },
         {
-          captures: [{ label: "Panier", before: ".sprintsaver/captures/1-avant.png", after: ".sprintsaver/captures/1-apres.png", note: "Total sous la liste." }],
+          captures: [
+            {
+              label: "Panier",
+              before: ".sprintsaver/captures/1-avant.png",
+              after: ".sprintsaver/captures/1-apres.png",
+              note: "Total sous la liste.",
+            },
+          ],
           skippedReason: "",
           launchRecipe: "",
         },
@@ -1648,7 +1721,9 @@ describe("reprise par commande : retry <phase>, consigne, skip review", () => {
     expect(state.resumeRequest).toBeUndefined();
     expect((await h.store.load(KEY))!.resumeRequest).toBeUndefined();
     expect(h.gitlab.comments.at(-1)).toContain("n'a pas encore atteint la fin de la review");
-    expect(h.agent.phases()).toEqual(["analyse", "write-tests", "implement", "review", "verify-criteria", "mr-writeup"].slice(0, h.agent.phases().length));
+    expect(h.agent.phases()).toEqual(
+      ["analyse", "write-tests", "implement", "review", "verify-criteria", "mr-writeup"].slice(0, h.agent.phases().length),
+    );
     expect(h.log.count("gitlab.removeLabel")).toBe(0); // aucun va-et-vient de label pour une demande abandonnée
   });
 
@@ -1679,7 +1754,10 @@ describe("reprise par commande : retry <phase>, consigne, skip review", () => {
     expect(state.phase).toBe("finalized");
     expect(state.reviewSkipped).toBe(true);
     expect(h.agent.phases()).toEqual(["mr-writeup"]);
-    const description = h.gitlab.mrUpdates.map((u) => u.patch.description).filter(Boolean).at(-1)!;
+    const description = h.gitlab.mrUpdates
+      .map((u) => u.patch.description)
+      .filter(Boolean)
+      .at(-1)!;
     expect(description).toContain("**Review sautée**");
   });
 
@@ -1756,7 +1834,12 @@ describe("retouches d'une MR livrée (`/saver fix`)", () => {
     const h = harness({ config: { retro: { enabled: false } } });
     const state = await delivered(h);
     h.gitlab.threads = [
-      { id: "d1", notes: [{ id: 1, authorUsername: "bob", body: "renomme `x`", createdAt: "2026-11-24T10:00:00Z" }], file: "src/cart.ts", line: 3 },
+      {
+        id: "d1",
+        notes: [{ id: 1, authorUsername: "bob", body: "renomme `x`", createdAt: "2026-11-24T10:00:00Z" }],
+        file: "src/cart.ts",
+        line: 3,
+      },
       { id: "d2", notes: [{ id: 2, authorUsername: "bob", body: "pourquoi ce choix ?", createdAt: "2026-11-24T10:00:00Z" }] },
     ];
     h.agent.on("rework", () => ({

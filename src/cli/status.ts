@@ -31,11 +31,12 @@ export function formatStatus(r: StatusReport): string {
   }
   out.push("", "Livrés récemment :");
   if (r.delivered.length === 0) out.push("  (aucun)");
-  for (const s of r.delivered) out.push(`  ${s.projectName}#${s.iid} — ${s.updatedAt.slice(0, 16).replace("T", " ")} — ${s.mrUrl ?? "(MR ?)"}`);
+  for (const s of r.delivered)
+    out.push(`  ${s.projectName}#${s.iid} — ${s.updatedAt.slice(0, 16).replace("T", " ")} — ${s.mrUrl ?? "(MR ?)"}`);
   out.push("", "File d'attente GitLab :");
   if ("error" in r.queue) out.push(`  (indisponible : ${r.queue.error})`);
   else if (r.queue.length === 0) out.push("  (vide)");
-  else r.queue.forEach((q, i) => out.push(`  ${i + 1}. ${q.project.name}#${q.iid} — ${q.title} (étiqueté ${q.labeledAt})`));
+  else for (const [i, q] of r.queue.entries()) out.push(`  ${i + 1}. ${q.project.name}#${q.iid} — ${q.title} (étiqueté ${q.labeledAt})`);
   return out.join("\n");
 }
 
@@ -54,7 +55,10 @@ export async function statusCommand(): Promise<void> {
     formatStatus({
       inProgress: states.filter(isInProgress).sort(byUpdateDesc),
       blocked: states.filter((s) => s.phase === "blocked").sort(byUpdateDesc),
-      delivered: states.filter((s) => s.phase === "finalized").sort(byUpdateDesc).slice(0, RECENT_DELIVERED),
+      delivered: states
+        .filter((s) => s.phase === "finalized")
+        .sort(byUpdateDesc)
+        .slice(0, RECENT_DELIVERED),
       queue,
     }),
   );

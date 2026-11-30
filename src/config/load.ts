@@ -15,9 +15,7 @@ export async function loadConfig(file = paths.config()): Promise<Config> {
   }
   const parsed = ConfigSchema.safeParse(YAML.parse(raw));
   if (!parsed.success) {
-    const issues = parsed.error.issues
-      .map((i) => `  - ${i.path.join(".") || "(racine)"} : ${i.message}`)
-      .join("\n");
+    const issues = parsed.error.issues.map((i) => `  - ${i.path.join(".") || "(racine)"} : ${i.message}`).join("\n");
     throw new ConfigError(`Config invalide (${file}) :\n${issues}`);
   }
   return parsed.data;

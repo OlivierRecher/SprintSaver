@@ -23,7 +23,8 @@ export async function deliver(run: TicketRun): Promise<void> {
   const { project, state } = run;
   const mrIid = state.mrIid;
   if (mrIid === undefined) throw new Error("aucune MR enregistrée pour ce ticket");
-  const steps = (state.deliverySteps ??= {});
+  state.deliverySteps ??= {};
+  const steps = state.deliverySteps;
 
   if (!steps.mrReady) {
     steps.summary = await rebaseAndMarkReady(run, mrIid);

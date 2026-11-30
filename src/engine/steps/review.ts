@@ -113,7 +113,9 @@ export async function reviewLoop(run: TicketRun, initialMode: P.ReviewMode, conf
       throw new TicketBlocked({
         kind: "generic",
         reason: `plafond d'itérations de review atteint (${limits.review})`,
-        details: blocking.map((f) => shortFact(`${f.file ? `${f.file}${f.line !== undefined ? `:${f.line}` : ""} : ` : ""}${f.description}`, 300)),
+        details: blocking.map((f) =>
+          shortFact(`${f.file ? `${f.file}${f.line !== undefined ? `:${f.line}` : ""} : ` : ""}${f.description}`, 300),
+        ),
         review: true,
       });
     }

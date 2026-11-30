@@ -70,7 +70,8 @@ export function renderMrDescription(input: MrDescriptionInput): string {
   const missing = oneLine(input.capturesMissing ?? "");
   if (captures.length > 0 || missing !== "") {
     const lines = captures.flatMap(renderCapture);
-    if (missing !== "") lines.push("", `> Captures ${captures.length > 0 ? "incomplètes" : "non réalisées"} : ${clip(missing, NOTE_CHARS)}`);
+    if (missing !== "")
+      lines.push("", `> Captures ${captures.length > 0 ? "incomplètes" : "non réalisées"} : ${clip(missing, NOTE_CHARS)}`);
     blocks.push(section("Captures", lines));
   }
 
@@ -80,10 +81,16 @@ export function renderMrDescription(input: MrDescriptionInput): string {
   blocks.push(section("Tests", renderTests(input.tests)));
 
   const assumptions = input.assumptions.map(oneLine).filter((a) => a !== "");
-  if (assumptions.length > 0) blocks.push(collapsible(`Hypothèses (${assumptions.length})`, assumptions.map((a) => `- ${a}`)));
+  if (assumptions.length > 0)
+    blocks.push(
+      collapsible(
+        `Hypothèses (${assumptions.length})`,
+        assumptions.map((a) => `- ${a}`),
+      ),
+    );
   if (input.nits.length > 0) blocks.push(collapsible(`Nits restants (${input.nits.length})`, input.nits.map(renderNit)));
 
-  return blocks.join("\n\n") + "\n";
+  return `${blocks.join("\n\n")}\n`;
 }
 
 function section(title: string, lines: string[]): string {
@@ -106,7 +113,9 @@ function renderWarnings(input: MrDescriptionInput): string[] {
   if (noRunner !== "") lines.push(`- **CI non exécutée** : aucun runner disponible ([pipeline](${noRunner})).`);
   const flaky = [...new Set(input.flakyJobs.map(oneLine).filter((j) => j !== ""))];
   if (flaky.length > 0) {
-    lines.push(`- ${flaky.length > 1 ? "Jobs instables" : "Job instable"} : ${flaky.map((j) => codeSpan(j)).join(", ")} (vert à la 2ᵉ tentative).`);
+    lines.push(
+      `- ${flaky.length > 1 ? "Jobs instables" : "Job instable"} : ${flaky.map((j) => codeSpan(j)).join(", ")} (vert à la 2ᵉ tentative).`,
+    );
   }
   return lines;
 }
@@ -183,6 +192,6 @@ function renderDataChange(change: DataChange): string[] {
 }
 
 function renderNit(nit: Finding): string {
-  const location = nit.file ? codeSpan(nit.line !== undefined ? `${nit.file}:${nit.line}` : nit.file) + " " : "";
+  const location = nit.file ? `${codeSpan(nit.line !== undefined ? `${nit.file}:${nit.line}` : nit.file)} ` : "";
   return `- ${location}${oneLine(nit.description)}`;
 }

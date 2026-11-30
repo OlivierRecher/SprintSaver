@@ -267,7 +267,9 @@ export function initTools(deps: InitToolsDeps, state: InitToolsState) {
           const isDir = existsSync(localCheckout) && statSync(localCheckout).isDirectory();
           if (!isDir || !(await deps.isCheckout(localCheckout))) {
             state.refusedCalls++;
-            return fail(`${localCheckout} n'est pas un checkout de ${info.pathWithNamespace} : passe un checkout trouvé par find_local_checkout, ou une chaîne vide.`);
+            return fail(
+              `${localCheckout} n'est pas un checkout de ${info.pathWithNamespace} : passe un checkout trouvé par find_local_checkout, ou une chaîne vide.`,
+            );
           }
         }
         const attempt = state.reports.length + 1;

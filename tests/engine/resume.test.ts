@@ -40,12 +40,18 @@ describe("reachedPhase", () => {
 describe("retryTarget", () => {
   it("analyse : depuis la préparation si elle est faite, sinon depuis le début", () => {
     expect(retryTarget("analyse", state({ phase: "implemented" }))).toEqual({ ok: true, phase: "prepared" });
-    expect(retryTarget("analyse", state({ phase: "blocked", phaseBeforeBlock: "picked", analysis: undefined }))).toEqual({ ok: true, phase: "picked" });
+    expect(retryTarget("analyse", state({ phase: "blocked", phaseBeforeBlock: "picked", analysis: undefined }))).toEqual({
+      ok: true,
+      phase: "picked",
+    });
   });
 
   it("tests et code exigent une analyse ; code exige aussi les tests écrits", () => {
     expect(retryTarget("tests", state({}))).toEqual({ ok: true, phase: "analysed" });
-    expect(retryTarget("tests", state({ analysis: undefined }))).toMatchObject({ ok: false, reason: expect.stringContaining("retry analyse") });
+    expect(retryTarget("tests", state({ analysis: undefined }))).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("retry analyse"),
+    });
     expect(retryTarget("code", state({ phase: "implemented" }))).toEqual({ ok: true, phase: "tests_written" });
     expect(retryTarget("code", state({ phase: "analysed" }))).toMatchObject({ ok: false });
   });

@@ -57,6 +57,8 @@ describe("statusNoteBody", () => {
   it("livré : MR prête, `fix` proposé ; retouche en cours : mention dédiée", () => {
     expect(statusNoteBody({ state: state({ phase: "finalized" }), limits })).toContain("✅ MR prête à relire");
     expect(statusNoteBody({ state: state({ phase: "finalized" }), limits })).toContain("`/saver fix`");
-    expect(statusNoteBody({ state: state({ phase: "finalized", rework: {} }), rework: true, limits })).toContain("retouches de la MR en cours");
+    expect(statusNoteBody({ state: state({ phase: "finalized", rework: {} }), rework: true, limits })).toContain(
+      "retouches de la MR en cours",
+    );
   });
 });

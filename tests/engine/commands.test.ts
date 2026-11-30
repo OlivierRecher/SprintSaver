@@ -30,12 +30,26 @@ function state(over: Partial<TicketState> = {}): TicketState {
     nits: [],
     proofs: [],
     flakyJobs: [],
-    analysis: { type: "feature", typeSource: "labels", summary: "s", plan: [], criteria: [], precedents: [], assumptions: [], blockingQuestions: [] },
+    analysis: {
+      type: "feature",
+      typeSource: "labels",
+      summary: "s",
+      plan: [],
+      criteria: [],
+      precedents: [],
+      assumptions: [],
+      blockingQuestions: [],
+    },
     ...over,
   };
 }
 
-const note = (id: number, author: string, body: string, createdAt = "2026-11-24T10:00:00Z"): Note => ({ id, authorUsername: author, body, createdAt });
+const note = (id: number, author: string, body: string, createdAt = "2026-11-24T10:00:00Z"): Note => ({
+  id,
+  authorUsername: author,
+  body,
+  createdAt,
+});
 
 interface H {
   gitlab: FakeGitLab;
@@ -203,7 +217,9 @@ describe("options, next, restart, status", () => {
 
   it("next passe le ticket en tête de file ; le moteur le choisit avant les autres", async () => {
     const h = harness({ state: state({ phase: "implemented", phaseBeforeBlock: undefined }) });
-    await h.store.save(state({ key: "demo-3", iid: 3, phase: "implemented", phaseBeforeBlock: undefined, updatedAt: "2026-11-24T07:00:00Z" }));
+    await h.store.save(
+      state({ key: "demo-3", iid: 3, phase: "implemented", phaseBeforeBlock: undefined, updatedAt: "2026-11-24T07:00:00Z" }),
+    );
     const notes = [note(1, "me", "/saver next")];
     h.gitlab.getIssueNotes = async (_projectId: number, iid: number) => (iid === 12 ? notes : []);
     await h.service.poll();
@@ -213,7 +229,9 @@ describe("options, next, restart, status", () => {
     expect(next).toMatchObject({ iid: 12, source: "resume" });
     await h.service.afterProcess("demo-12");
     expect((await h.commandStore.load("demo-12")).priority).toBeUndefined();
-    expect(await nextTicket({ config: h.config, gitlab: h.gitlab, store: h.store, commandStore: h.commandStore })).toMatchObject({ iid: 3 });
+    expect(await nextTicket({ config: h.config, gitlab: h.gitlab, store: h.store, commandStore: h.commandStore })).toMatchObject({
+      iid: 3,
+    });
   });
 
   it("restart demande confirmation, puis supprime branche, worktree et état et remet le label", async () => {
@@ -302,7 +320,8 @@ describe("ticket en cours de traitement, stop et abort", () => {
 });
 
 describe("MR : fix et lecture des commentaires de la MR", () => {
-  const delivered = () => state({ phase: "finalized", phaseBeforeBlock: undefined, blockedReason: undefined, mrIid: 5, updatedAt: "2026-11-23T10:00:00Z" });
+  const delivered = () =>
+    state({ phase: "finalized", phaseBeforeBlock: undefined, blockedReason: undefined, mrIid: 5, updatedAt: "2026-11-23T10:00:00Z" });
 
   it("fix depuis la MR avec des fils non résolus : demande posée, ✅ sur le commentaire de la MR", async () => {
     const h = harness({ state: delivered() });
@@ -344,7 +363,14 @@ describe("MR : fix et lecture des commentaires de la MR", () => {
 
 describe("reprise automatique sur réponse", () => {
   const needsInfo = (over: Partial<TicketState> = {}) =>
-    state({ blockedNeedsInfo: true, blockedReason: "ambiguïtés", phaseBeforeBlock: "analysed", blockedAt: "2026-11-24T09:00:00Z", updatedAt: "2026-11-24T09:00:00Z", ...over });
+    state({
+      blockedNeedsInfo: true,
+      blockedReason: "ambiguïtés",
+      phaseBeforeBlock: "analysed",
+      blockedAt: "2026-11-24T09:00:00Z",
+      updatedAt: "2026-11-24T09:00:00Z",
+      ...over,
+    });
 
   it("la réponse de l'auteur du ticket après le blocage relance l'analyse, sans commande, et réveille la boucle", async () => {
     const h = harness({ state: needsInfo() });
@@ -356,7 +382,10 @@ describe("reprise automatique sur réponse", () => {
 
   it("la date du blocage fait foi, pas la dernière sauvegarde de l'état (rétro, option posée ensuite)", async () => {
     const h = harness({ state: needsInfo({ updatedAt: "2026-11-24T09:45:00Z" }) });
-    h.gitlab.notes = [note(1, "alice", "On arrondit au centime.", "2026-11-24T09:30:00Z"), note(2, "me", "/saver opus", "2026-11-24T09:40:00Z")];
+    h.gitlab.notes = [
+      note(1, "alice", "On arrondit au centime.", "2026-11-24T09:30:00Z"),
+      note(2, "me", "/saver opus", "2026-11-24T09:40:00Z"),
+    ];
     await h.service.poll();
     expect((await h.store.load("demo-12"))!.resumeRequest).toEqual({ kind: "retry" });
   });

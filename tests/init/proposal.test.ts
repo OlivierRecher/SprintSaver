@@ -13,16 +13,34 @@ import {
 import type { VerificationReport } from "../../src/init/verify.js";
 import { makeAgentProposal, makeProject } from "../helpers/fakes.js";
 
-const info = { id: 7, name: "shop", pathWithNamespace: "team/shop", httpUrl: "https://gitlab.example.com/team/shop.git", webUrl: "https://gitlab.example.com/team/shop", defaultBranch: "main" };
+const info = {
+  id: 7,
+  name: "shop",
+  pathWithNamespace: "team/shop",
+  httpUrl: "https://gitlab.example.com/team/shop.git",
+  webUrl: "https://gitlab.example.com/team/shop",
+  defaultBranch: "main",
+};
 const natives = [
   { id: "gid://s/1", name: "To do" },
   { id: "gid://s/2", name: "In progress" },
 ];
-const ctx = (over: Partial<ProposalContext> = {}): ProposalContext => ({ info, labels: ["bug", "feature", "Blocked"], natives, usedNames: new Set(["api"]), ...over });
+const ctx = (over: Partial<ProposalContext> = {}): ProposalContext => ({
+  info,
+  labels: ["bug", "feature", "Blocked"],
+  natives,
+  usedNames: new Set(["api"]),
+  ...over,
+});
 
 const report = (over: Partial<VerificationReport> = {}): VerificationReport => ({
   attempt: 1,
-  input: { setupCommand: "uv venv --python 3.10 .venv", testCommand: ".venv/bin/python -m unittest discover -s tests", worktreeInclude: [], cowDirs: [] },
+  input: {
+    setupCommand: "uv venv --python 3.10 .venv",
+    testCommand: ".venv/bin/python -m unittest discover -s tests",
+    worktreeInclude: [],
+    cowDirs: [],
+  },
   verdict: "passed",
   steps: [
     { step: "setup", command: "uv venv --python 3.10 .venv", status: "passed", exitCode: 0, durationMs: 800 },
@@ -88,11 +106,17 @@ describe("proposition de l'agent, normalisée", () => {
     expect(p.config.status.inProgress).toEqual({ kind: "native", id: "gid://s/2", name: "In progress" });
     // Statut natif retrouvé par son nom.
     expect(p.config.status.blocked).toEqual({ kind: "native", id: "gid://s/1", name: "To do" });
-    expect(p.warnings.join("\n")).toMatch(/Nom « api » refusé.*Checkout local \/nulle\/part introuvable.*Statut natif « En cours » introuvable.*ci-only/s);
+    expect(p.warnings.join("\n")).toMatch(
+      /Nom « api » refusé.*Checkout local \/nulle\/part introuvable.*Statut natif « En cours » introuvable.*ci-only/s,
+    );
   });
 
   it("le projet garde son nom actuel même s'il figure dans les noms réservés", () => {
-    const p = proposalFromAgent(makeAgentProposal({ name: "shop" }), ctx({ prior: makeProject({ name: "shop", id: 7 }), usedNames: new Set(["shop"]) }), []);
+    const p = proposalFromAgent(
+      makeAgentProposal({ name: "shop" }),
+      ctx({ prior: makeProject({ name: "shop", id: 7 }), usedNames: new Set(["shop"]) }),
+      [],
+    );
     expect(p.config.name).toBe("shop");
     expect(p.warnings).toEqual([]);
   });
@@ -100,15 +124,26 @@ describe("proposition de l'agent, normalisée", () => {
 
 describe("repli sans agent", () => {
   it("détection simple quand il n'y a pas de config actuelle", () => {
-    const p = proposalFromDetection(ctx(), {
-      rootFiles: ["package.json", "package-lock.json"],
-      stacks: [{ stack: "node", setupCommand: "npm ci", testCommand: "npm test", cowDirs: ["node_modules"] }],
-      ciSource: "branch",
-      hasCi: true,
-      hasWorktreeInclude: false,
-    }, "Agent indisponible.");
+    const p = proposalFromDetection(
+      ctx(),
+      {
+        rootFiles: ["package.json", "package-lock.json"],
+        stacks: [{ stack: "node", setupCommand: "npm ci", testCommand: "npm test", cowDirs: ["node_modules"] }],
+        ciSource: "branch",
+        hasCi: true,
+        hasWorktreeInclude: false,
+      },
+      "Agent indisponible.",
+    );
     expect(p.origin).toBe("simple");
-    expect(p.config).toMatchObject({ name: "shop", setupCommand: "npm ci", testCommand: "npm test", testMode: "local", ciSource: "branch", cowDirs: ["node_modules"] });
+    expect(p.config).toMatchObject({
+      name: "shop",
+      setupCommand: "npm ci",
+      testCommand: "npm test",
+      testMode: "local",
+      ciSource: "branch",
+      cowDirs: ["node_modules"],
+    });
     expect(p.config.status.inProgress).toEqual({ kind: "native", id: "gid://s/2", name: "In progress" });
     expect(p.config.status.blocked).toEqual({ kind: "label", name: "Blocked" });
     expect(p.config.status.inReview).toEqual({ kind: "label", name: "sprintsaver::en-review" });
@@ -120,19 +155,32 @@ describe("repli sans agent", () => {
     const prior = makeProject({ name: "boutique", id: 7, setupCommand: "make deps", testCommand: "make test", ciSource: "branch" });
     const p = proposalFromDetection(ctx({ prior }), null);
     expect(p.origin).toBe("existing");
-    expect(p.config).toMatchObject({ name: "boutique", setupCommand: "make deps", testCommand: "make test", ciSource: "branch", status: prior.status, typeLabels: prior.typeLabels });
+    expect(p.config).toMatchObject({
+      name: "boutique",
+      setupCommand: "make deps",
+      testCommand: "make test",
+      ciSource: "branch",
+      status: prior.status,
+      typeLabels: prior.typeLabels,
+    });
   });
 });
 
 describe("labels à créer", () => {
   it("statuts en label, labels de type et label déclencheur absents du projet, sans doublon", () => {
-    const p = proposalFromAgent(makeAgentProposal({ typeLabels: { bug: ["bug"], feature: ["feature", "sprintsaver::bloque"] } }), ctx(), []);
+    const p = proposalFromAgent(
+      makeAgentProposal({ typeLabels: { bug: ["bug"], feature: ["feature", "sprintsaver::bloque"] } }),
+      ctx(),
+      [],
+    );
     expect(labelsToCreate(p.config, ["bug", "feature"], "auto::ready").map((l) => [l.name, l.color])).toEqual([
       ["sprintsaver::en-review", "#108548"],
       ["sprintsaver::bloque", "#dd2b0e"],
       ["auto::ready", "#6699cc"],
     ]);
-    expect(labelsToCreate(p.config, ["bug", "feature", "sprintsaver::en-review", "sprintsaver::bloque", "auto::ready"], "auto::ready")).toEqual([]);
+    expect(
+      labelsToCreate(p.config, ["bug", "feature", "sprintsaver::en-review", "sprintsaver::bloque", "auto::ready"], "auto::ready"),
+    ).toEqual([]);
   });
 });
 

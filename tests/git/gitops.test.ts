@@ -211,9 +211,10 @@ describe("worktrees", () => {
     expect(existsSync(join(wt2, ".env"))).toBe(false);
 
     // Échec : message court, sortie gardée à part pour l'extrait du commentaire de blocage.
-    const err = await ops
-      .prepareWorktree({ ...p, setupCommand: "echo boom-output; exit 3", cowDirs: [] }, wt2, 30_000)
-      .then(() => null, (e: unknown) => e);
+    const err = await ops.prepareWorktree({ ...p, setupCommand: "echo boom-output; exit 3", cowDirs: [] }, wt2, 30_000).then(
+      () => null,
+      (e: unknown) => e,
+    );
     expect(err).toBeInstanceOf(ProjectCommandError);
     expect((err as ProjectCommandError).message).toBe("setup du projet en échec (code 3)");
     expect((err as ProjectCommandError).command).toBe("echo boom-output; exit 3");
@@ -290,7 +291,12 @@ describe("environnement des commandes du projet", () => {
     const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
     Object.assign(process.env, { npm_config_prefix: "/opt/homebrew", npm_lifecycle_event: "dev", INIT_CWD: "/x", SS_USER_VAR: "garde" });
     try {
-      const res = await ops.run(root, 'echo "prefix=${npm_config_prefix:-absent} init=${INIT_CWD:-absent} ci=$CI user=$SS_USER_VAR"', 10_000);
+      const res = await ops.run(
+        root,
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: expansion faite par le shell
+        'echo "prefix=${npm_config_prefix:-absent} init=${INIT_CWD:-absent} ci=$CI user=$SS_USER_VAR"',
+        10_000,
+      );
       expect(res.output.trim()).toBe("prefix=absent init=absent ci=true user=garde");
     } finally {
       for (const k of keys) {
@@ -402,7 +408,6 @@ describe("rebase", () => {
     expect((await g(wt, "log", "-1", "--format=%s")).trim()).toBe("theirs2");
     expect(await ops.isDirty(wt)).toBe(false);
   });
-
 
   it("rebaseContinue : marqueurs de conflit restants → pas de continue, même conflit renvoyé", async () => {
     const p = project();

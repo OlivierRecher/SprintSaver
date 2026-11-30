@@ -84,16 +84,23 @@ describe("buildSkillContext", () => {
   });
 
   it("lève une erreur claire si le skill de phase manque", async () => {
-    await expect(
-      buildSkillContext({ phase: "review", ticketType: "bug", project, worktreePath: wt, skillsRoot: skills }),
-    ).rejects.toThrow(/Skill de phase introuvable pour "review"/);
+    await expect(buildSkillContext({ phase: "review", ticketType: "bug", project, worktreePath: wt, skillsRoot: skills })).rejects.toThrow(
+      /Skill de phase introuvable pour "review"/,
+    );
   });
 });
 
 describe("buildSkillContext — navigateur (Claude in Chrome)", () => {
   it("ajoute le skill tools/chrome juste après le skill de phase quand la session a le navigateur", async () => {
     await put(join(skills, "tools", "chrome", "SKILL.md"), "---\nname: chrome\n---\nHôte local uniquement.");
-    const ctx = await buildSkillContext({ phase: "analyse", ticketType: "bug", project, worktreePath: wt, skillsRoot: skills, browser: true });
+    const ctx = await buildSkillContext({
+      phase: "analyse",
+      ticketType: "bug",
+      project,
+      worktreePath: wt,
+      skillsRoot: skills,
+      browser: true,
+    });
     expect(ctx.loaded).toEqual(["phases/analyse", "tools/chrome", "types/bug"]);
     expect(ctx.text).toContain("Hôte local uniquement.");
     const without = await buildSkillContext({ phase: "analyse", ticketType: "bug", project, worktreePath: wt, skillsRoot: skills });

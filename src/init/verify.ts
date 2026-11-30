@@ -105,7 +105,22 @@ function base(word: string): string {
   return word.split("/").pop() ?? word;
 }
 
-const SYSTEM_PACKAGE_MANAGERS = new Set(["brew", "port", "apt", "apt-get", "yum", "dnf", "apk", "pacman", "zypper", "snap", "choco", "winget", "scoop", "nix-env"]);
+const SYSTEM_PACKAGE_MANAGERS = new Set([
+  "brew",
+  "port",
+  "apt",
+  "apt-get",
+  "yum",
+  "dnf",
+  "apk",
+  "pacman",
+  "zypper",
+  "snap",
+  "choco",
+  "winget",
+  "scoop",
+  "nix-env",
+]);
 const VERSION_MANAGER_INSTALL: Record<string, Set<string>> = {
   mise: new Set(["install", "i", "global", "g", "upgrade", "up", "plugins", "plugin", "self-update", "implode", "trust"]),
   asdf: new Set(["install", "global", "set", "plugin", "plugin-add", "update", "reshim"]),
@@ -143,19 +158,32 @@ export function commandPolicyViolation(command: string, worktreePath: string): s
     const global = `installation globale refusée (${words.slice(0, 3).join(" ")}) : les commandes ne doivent rien installer hors du worktree. Utilise une version déjà présente sur la machine, ou déclare-la comme prérequis.`;
 
     if (cmd === "sudo" || cmd === "doas" || cmd === "su") return `${cmd} est refusé : les commandes tournent sans privilège.`;
-    if (SYSTEM_PACKAGE_MANAGERS.has(cmd) && sub && /^(install|reinstall|upgrade|update|add|tap|link|unlink|-S|-i)$/.test(sub)) return global;
-    if ((cmd === "npm" || cmd === "pnpm" || cmd === "bun" || cmd === "yarn") && (has("-g", "--global", "--location=global") || sub === "global" || (cmd === "npm" && sub === "link"))) return global;
+    if (SYSTEM_PACKAGE_MANAGERS.has(cmd) && sub && /^(install|reinstall|upgrade|update|add|tap|link|unlink|-S|-i)$/.test(sub))
+      return global;
+    if (
+      (cmd === "npm" || cmd === "pnpm" || cmd === "bun" || cmd === "yarn") &&
+      (has("-g", "--global", "--location=global") || sub === "global" || (cmd === "npm" && sub === "link"))
+    )
+      return global;
     if ((cmd === "pip" || cmd === "pip3" || /^pip3\.\d+$/.test(cmd)) && sub === "install" && words[0] === cmd) {
       return "pip du PATH refusé : il installerait dans l'interpréteur de la machine. Crée un environnement virtuel dans le worktree et utilise son pip (ex. .venv/bin/pip).";
     }
-    if (/^python[\d.]*$/.test(cmd) && words[0] === cmd && rest[0] === "-m" && rest[1] === "pip" && rest.includes("install") && !has("--target", "-t", "--prefix")) {
+    if (
+      /^python[\d.]*$/.test(cmd) &&
+      words[0] === cmd &&
+      rest[0] === "-m" &&
+      rest[1] === "pip" &&
+      rest.includes("install") &&
+      !has("--target", "-t", "--prefix")
+    ) {
       return "python -m pip du PATH refusé : il installerait dans l'interpréteur de la machine. Utilise le pip d'un environnement virtuel du worktree.";
     }
     if ((cmd === "pip" || cmd === "pip3" || /^python/.test(cmd)) && has("--user", "--break-system-packages")) return global;
     if (cmd === "gem" && (sub === "install" || sub === "update") && !has("--install-dir", "-i")) return global;
     if ((cmd === "go" || cmd === "cargo") && sub === "install") return global;
     if (cmd === "dotnet" && ((sub === "tool" && has("-g", "--global")) || sub === "workload")) return global;
-    if (cmd === "uv" && (sub === "tool" || (sub === "python" && rest.some((w) => w === "install" || w === "pin" || w === "uninstall")))) return global;
+    if (cmd === "uv" && (sub === "tool" || (sub === "python" && rest.some((w) => w === "install" || w === "pin" || w === "uninstall"))))
+      return global;
     const vm = VERSION_MANAGER_INSTALL[cmd];
     if (vm && sub && vm.has(sub)) return global;
     // `mise use` installe la version et écrit un fichier de config : ni l'un ni l'autre n'est voulu.
@@ -164,7 +192,8 @@ export function commandPolicyViolation(command: string, worktreePath: string): s
   return null;
 }
 
-const NOT_FOUND_RE = /command not found|: not found\b|No such file or directory|is not recognized as an internal or external command|ENOENT.*spawn/i;
+const NOT_FOUND_RE =
+  /command not found|: not found\b|No such file or directory|is not recognized as an internal or external command|ENOENT.*spawn/i;
 const ENVIRONMENT_RE =
   /ModuleNotFoundError|No module named|ImportError|Cannot find module|ERR_MODULE_NOT_FOUND|ERR_REQUIRE_ESM|EBADENGINE|Unsupported engine|engine ".*" is incompatible|requires a different Python|requires-python|Python \d+\.\d+ (?:or|is) (?:newer|required)|UnsupportedClassVersionError|class file version|invalid (?:target|source) release|release version \d+ not supported|Unsupported class file major version|requires go >=|go: go\.mod requires go|toolchain not available|The current \.NET SDK does not support|NETSDK\d+|A compatible \.NET SDK was not found|Your Ruby version is|requires Ruby version|rustc \d+\.\d+.* is not supported|requires rustc|your php version|requires php|SyntaxError: Unexpected token|unsupported (?:operand|syntax)|java_home|JAVA_HOME|version mismatch|incompatible version/i;
 const TESTS_FAILED_RE = [
@@ -339,7 +368,8 @@ export function formatReport(r: VerificationReport, opts: { excerpts?: boolean }
   const lines = [`Vérification ${r.attempt} : ${VERDICT_LABEL[r.verdict]} (${fmtMs(r.durationMs)}).`];
   if (r.error) lines.push(`  ${r.error}`);
   for (const s of r.steps) {
-    const detail = s.status === "failed" ? ` — ${s.exitCode === -1 ? "tuée" : `code ${s.exitCode}`}, ${DIAGNOSIS_LABEL[s.diagnosis ?? "error"]}` : "";
+    const detail =
+      s.status === "failed" ? ` — ${s.exitCode === -1 ? "tuée" : `code ${s.exitCode}`}, ${DIAGNOSIS_LABEL[s.diagnosis ?? "error"]}` : "";
     lines.push(`  ${STEP_NAME[s.step]} : ${STEP_LABEL[s.status]}${s.command ? ` (${s.command})` : ""}${detail}`);
     if (opts.excerpts !== false && s.excerpt) {
       lines.push(...s.excerpt.split("\n").map((l) => `      ${l}`));

@@ -86,10 +86,12 @@ export async function runWatch(deps: WatchDeps, opts: { signal: AbortSignal; imm
     const commands = deps.commands;
     if (!commands || !config.commands.enabled) return { stop: async () => undefined };
     let inFlight: Promise<unknown> = Promise.resolve();
-    const start = deps.startInterval ?? ((fn: () => void, ms: number) => {
-      const timer = setInterval(fn, ms);
-      return () => clearInterval(timer);
-    });
+    const start =
+      deps.startInterval ??
+      ((fn: () => void, ms: number) => {
+        const timer = setInterval(fn, ms);
+        return () => clearInterval(timer);
+      });
     const cancel = start(() => {
       inFlight = commands
         .poll()
@@ -121,7 +123,10 @@ export async function runWatch(deps: WatchDeps, opts: { signal: AbortSignal; imm
     }
     let next = null;
     try {
-      next = await nextTicket({ config, gitlab: deps.gitlab, store: deps.store, commandStore: deps.commandStore }, { exclude: new Set(skipped.keys()) });
+      next = await nextTicket(
+        { config, gitlab: deps.gitlab, store: deps.store, commandStore: deps.commandStore },
+        { exclude: new Set(skipped.keys()) },
+      );
     } catch (err) {
       log.error({ err }, `Interrogation de GitLab en échec : ${errorMessage(err)} (nouvel essai au prochain cycle)`);
     }
@@ -164,7 +169,9 @@ export async function runWatch(deps: WatchDeps, opts: { signal: AbortSignal; imm
       } finally {
         unregister?.();
         await live.stop();
-        await deps.commands?.afterProcess(id).catch((err) => log.warn({ err, ticket: key }, `Fin de traitement de ${key} : ${errorMessage(err)}`));
+        await deps.commands
+          ?.afterProcess(id)
+          .catch((err) => log.warn({ err, ticket: key }, `Fin de traitement de ${key} : ${errorMessage(err)}`));
       }
     }
 

@@ -34,7 +34,9 @@ describe("skill projet : recette de lancement", () => {
   });
 
   it("ajoute la section si elle manque, y compris en fin de fichier", () => {
-    expect(withLaunchRecipe("# Projet shop\n\n## Contexte\n\nx\n", "r")).toBe("# Projet shop\n\n## Contexte\n\nx\n\n## Captures d'écran\n\nr\n");
+    expect(withLaunchRecipe("# Projet shop\n\n## Contexte\n\nx\n", "r")).toBe(
+      "# Projet shop\n\n## Contexte\n\nx\n\n## Captures d'écran\n\nr\n",
+    );
     expect(withLaunchRecipe("# Projet shop\n\n## Captures d'écran\n\nvieux\n", "r")).toBe("# Projet shop\n\n## Captures d'écran\n\nr\n");
   });
 

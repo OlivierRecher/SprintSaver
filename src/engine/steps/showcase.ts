@@ -27,7 +27,13 @@ export function baseWorktreePath(worktreePath: string): string {
   return `${worktreePath}.avant`;
 }
 
-export async function showcase(run: TicketRun, writeup: MrWriteupOutput, ticket: TicketContext, analysis: AnalysisResult, diff: string): Promise<Showcase> {
+export async function showcase(
+  run: TicketRun,
+  writeup: MrWriteupOutput,
+  ticket: TicketContext,
+  analysis: AnalysisResult,
+  diff: string,
+): Promise<Showcase> {
   const dataChanges = writeup.dataChanges.filter((d) => d.subject.trim() !== "" && (d.before.trim() !== "" || d.after.trim() !== ""));
   if (!writeup.changeKinds.includes("ui") || !run.deps.config.screenshots.enabled) return { captures: [], dataChanges };
   const screens = writeup.uiScreens.filter((s) => s.label.trim() !== "").slice(0, MAX_UI_SCREENS);
@@ -59,7 +65,10 @@ async function captureScreens(
       "ui-captures",
       UiCapturesOutput,
       buildUiCapturesPrompt({ ticket, analysis, screens, basePath, capturesDir: CAPTURES_SUBDIR, diff }),
-      (o) => [shortFact(`captures : ${o.captures.length}/${screens.length}`), ...(o.skippedReason ? [shortFact(`manquantes : ${o.skippedReason}`)] : [])],
+      (o) => [
+        shortFact(`captures : ${o.captures.length}/${screens.length}`),
+        ...(o.skippedReason ? [shortFact(`manquantes : ${o.skippedReason}`)] : []),
+      ],
       { extraWritableRoots: [basePath] },
     );
     await proposeLaunchRecipe(run, res.output.launchRecipe);
@@ -82,8 +91,7 @@ async function publishCaptures(run: TicketRun, output: UiCapturesOutput, capture
     // Liens résolus : une capture ne peut pas désigner un fichier hors du dossier de captures.
     const abs = resolve(run.wt, raw.trim());
     const real = existsSync(abs) ? realpathSync(abs) : null;
-    const inside = real !== null && real.startsWith(realpathSync(capturesDir) + sep);
-    if (!inside || !CAPTURE_EXTENSIONS.has(extname(real).toLowerCase())) {
+    if (real === null || !real.startsWith(realpathSync(capturesDir) + sep) || !CAPTURE_EXTENSIONS.has(extname(real).toLowerCase())) {
       problems.push(`${label} (${side}) : fichier invalide ou absent`);
       return undefined;
     }

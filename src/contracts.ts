@@ -167,11 +167,7 @@ export interface GitLabApi {
     title: string;
     description: string;
   }): Promise<MrRef>;
-  updateMr(
-    projectId: number,
-    mrIid: number,
-    patch: { title?: string; description?: string; assigneeIds?: number[] },
-  ): Promise<void>;
+  updateMr(projectId: number, mrIid: number, patch: { title?: string; description?: string; assigneeIds?: number[] }): Promise<void>;
   /** Retire le préfixe Draft du titre. */
   markMrReady(projectId: number, mrIid: number): Promise<void>;
   /**

@@ -62,7 +62,10 @@ export async function checkGitLabConnection(
   try {
     const id = await getUserDetails(rest);
     if (id.kind === "project") {
-      lines.push({ level: "ok", msg: `glab utilise un jeton de projet (bot) : utilisateur non comparé, MR assignées à @${config.gitlab.username}` });
+      lines.push({
+        level: "ok",
+        msg: `glab utilise un jeton de projet (bot) : utilisateur non comparé, MR assignées à @${config.gitlab.username}`,
+      });
     } else if (id.user.username !== config.gitlab.username || id.user.id !== config.gitlab.userId) {
       lines.push({
         level: "warn",
@@ -80,9 +83,15 @@ export async function checkGitLabConnection(
     try {
       const check = await checkProjectAccess(rest, p.id);
       if (!check.accessible) {
-        lines.push({ level: "fail", msg: `${p.name} : projet ${p.path} inaccessible avec la connexion glab (HTTP ${check.status ?? "?"})` });
+        lines.push({
+          level: "fail",
+          msg: `${p.name} : projet ${p.path} inaccessible avec la connexion glab (HTTP ${check.status ?? "?"})`,
+        });
       } else if (check.scopes && !check.scopes.includes("api")) {
-        lines.push({ level: "fail", msg: `${p.name} : le jeton glab n'a pas le scope « api » (scopes : ${check.scopes.join(", ") || "aucun"})` });
+        lines.push({
+          level: "fail",
+          msg: `${p.name} : le jeton glab n'a pas le scope « api » (scopes : ${check.scopes.join(", ") || "aucun"})`,
+        });
       } else if (!check.scopes) {
         lines.push({ level: "warn", msg: `${p.name} : projet accessible, scope « api » non vérifiable (connexion OAuth ?)` });
       } else {
@@ -141,7 +150,10 @@ export async function doctorCommand(opts: { smoke?: boolean } = {}): Promise<voi
 
   // 1. Config (une ConfigError remonte jusqu'à index.ts, qui l'affiche proprement).
   const config = await loadConfig();
-  report("ok", `config valide (${paths.config()}), ${config.projects.length} projet(s) : ${config.projects.map((p) => p.name).join(", ") || "aucun"}`);
+  report(
+    "ok",
+    `config valide (${paths.config()}), ${config.projects.length} projet(s) : ${config.projects.map((p) => p.name).join(", ") || "aucun"}`,
+  );
 
   // 2. git
   try {

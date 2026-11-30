@@ -173,7 +173,7 @@ function applyMarks(markdown: string, offsets: number[]): string {
   let out = "";
   let cursor = 0;
   for (const offset of offsets) {
-    out += markdown.slice(cursor, offset) + "x";
+    out += `${markdown.slice(cursor, offset)}x`;
     cursor = offset + 1;
   }
   return out + markdown.slice(cursor);

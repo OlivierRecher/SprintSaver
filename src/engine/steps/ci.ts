@@ -146,7 +146,10 @@ async function waitCi(run: TicketRun, sha: string, kind: "wait" | "retry", wait:
   const logFacts =
     outcome.kind === "failed"
       ? (await failedJobLogs(run, outcome.failedJobs)).map(({ job, log: jobLog }) =>
-          shortFact(`log de ${job.name} : ${usefulExcerpt(jobLog, FACT_LOG_EXCERPT_CHARS, 8).split("\n").join(" | ")}`, FACT_LOG_EXCERPT_CHARS + 100),
+          shortFact(
+            `log de ${job.name} : ${usefulExcerpt(jobLog, FACT_LOG_EXCERPT_CHARS, 8).split("\n").join(" | ")}`,
+            FACT_LOG_EXCERPT_CHARS + 100,
+          ),
         )
       : [];
   await run.record({
@@ -239,13 +242,21 @@ async function markCiGreen(run: TicketRun, sha: string, opts: { noRunnerPipeline
 
 /** Pipeline en attente faute de runner : la CI est sautée, le sha accepté tel quel. */
 async function skipCiNoRunner(run: TicketRun, sha: string, pipeline: Pipeline): Promise<void> {
-  log.warn({ ticket: run.key, sha: sha.slice(0, 8), pipeline: pipeline.webUrl }, "Pipeline en attente : aucun runner disponible, CI sautée");
+  log.warn(
+    { ticket: run.key, sha: sha.slice(0, 8), pipeline: pipeline.webUrl },
+    "Pipeline en attente : aucun runner disponible, CI sautée",
+  );
   return markCiGreen(run, sha, { noRunnerPipelineUrl: pipeline.webUrl });
 }
 
 function ciStopped(outcome: PipelineOutcome, timeoutMin: number): TicketBlocked {
   if (outcome.kind === "canceled") {
-    return new TicketBlocked({ kind: "generic", reason: "pipeline CI annulé", details: [`Pipeline : ${outcome.pipeline.webUrl}`], ci: true });
+    return new TicketBlocked({
+      kind: "generic",
+      reason: "pipeline CI annulé",
+      details: [`Pipeline : ${outcome.pipeline.webUrl}`],
+      ci: true,
+    });
   }
   const url = outcome.kind === "timeout" ? outcome.pipeline?.webUrl : undefined;
   return new TicketBlocked({

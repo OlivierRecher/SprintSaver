@@ -304,13 +304,13 @@ function stripPrefixes(words: string[]): string[] {
     }
     if (name === "timeout") {
       w = w.slice(1);
-      while (w[0] !== undefined && w[0].startsWith("-")) w = w.slice(1);
+      while (w[0]?.startsWith("-")) w = w.slice(1);
       w = w.slice(1); // durée
       continue;
     }
     if (name === "xargs") {
       w = w.slice(1);
-      while (w[0] !== undefined && w[0].startsWith("-")) {
+      while (w[0]?.startsWith("-")) {
         const opt = w[0];
         w = w.slice(1);
         if (["-I", "-n", "-L", "-P", "-d", "-E", "-s"].includes(opt)) w = w.slice(1);
@@ -389,7 +389,8 @@ function evaluateGit(args: string[], cwd: string | null, worktree: string, roots
   const sub = args[i];
   const rest = args.slice(i + 1);
   if (sub === undefined) return ALLOW;
-  const inWorktree = gitCwd === null || isInside(gitCwd, resolve(worktree)) || isInside(gitCwd, safeRealpath(worktree) ?? resolve(worktree));
+  const inWorktree =
+    gitCwd === null || isInside(gitCwd, resolve(worktree)) || isInside(gitCwd, safeRealpath(worktree) ?? resolve(worktree));
 
   if (GIT_NETWORK_SUBCOMMANDS.has(sub)) {
     return deny(
@@ -430,7 +431,9 @@ function evaluateGit(args: string[], cwd: string | null, worktree: string, roots
     return deny("`git rebase` est interdit : le rebase est piloté par l'orchestrateur. Résous seulement les fichiers demandés.");
   }
   if (inWorktree && sub === "commit") {
-    return deny("`git commit` est interdit : l'orchestrateur commite lui-même à la fin de la phase. Laisse tes modifications dans l'arbre de travail.");
+    return deny(
+      "`git commit` est interdit : l'orchestrateur commite lui-même à la fin de la phase. Laisse tes modifications dans l'arbre de travail.",
+    );
   }
   return ALLOW;
 }
@@ -463,7 +466,9 @@ export function targetDirectoryOption(args: string[]): string | undefined {
 const SAFE_REDIRECTS = new Set(["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"]);
 
 function outsideMessage(cmd: string, target: string, worktree: string): GuardDecision {
-  return deny(`\`${cmd}\` écrirait ou supprimerait ${target}, hors du worktree (${worktree}). Seuls le worktree, /tmp et le dossier temporaire du système sont modifiables.`);
+  return deny(
+    `\`${cmd}\` écrirait ou supprimerait ${target}, hors du worktree (${worktree}). Seuls le worktree, /tmp et le dossier temporaire du système sont modifiables.`,
+  );
 }
 
 function evaluateBash(fullCommand: string, worktree: string, roots: string[], depth = 0): GuardDecision {
@@ -520,10 +525,14 @@ function evaluateBash(fullCommand: string, worktree: string, roots: string[], de
       continue;
     }
     if (name === "glab") {
-      return deny("`glab` est interdit : les sessions ont un accès GitLab en lecture seule via les outils MCP `gitlab` (search_issues, get_issue, get_issue_closing_mrs, get_mr_diff).");
+      return deny(
+        "`glab` est interdit : les sessions ont un accès GitLab en lecture seule via les outils MCP `gitlab` (search_issues, get_issue, get_issue_closing_mrs, get_mr_diff).",
+      );
     }
     if (NETWORK_TOOLS.has(name) && args.some((a) => /gitlab/i.test(a))) {
-      return deny(`\`${name}\` vers GitLab est interdit : utilise les outils MCP \`gitlab\` en lecture seule. Seul l'orchestrateur écrit sur GitLab.`);
+      return deny(
+        `\`${name}\` vers GitLab est interdit : utilise les outils MCP \`gitlab\` en lecture seule. Seul l'orchestrateur écrit sur GitLab.`,
+      );
     }
 
     let targets: string[] = [];
@@ -573,7 +582,10 @@ const CHROME_DENIED = new Set(["file_upload", "upload_image", "gif_creator"]);
 
 /** Hôte local : localhost, *.localhost, 127.0.0.0/8, ::1, 0.0.0.0. */
 export function isLocalHost(hostname: string): boolean {
-  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  const h = hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.$/, "");
   return h === "localhost" || h.endsWith(".localhost") || h === "::1" || h === "0.0.0.0" || /^127(?:\.\d{1,3}){3}$/.test(h);
 }
 
@@ -622,12 +634,7 @@ const FILE_WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"])
  * Décide si un appel d'outil est autorisé. Pure (hors lecture de os.tmpdir / realpath des racines).
  * Les outils non listés (Read, Grep, MCP hors navigateur…) sont toujours autorisés.
  */
-export function evaluateToolCall(
-  toolName: string,
-  input: unknown,
-  worktreePath: string,
-  extraRoots: string[] = [],
-): GuardDecision {
+export function evaluateToolCall(toolName: string, input: unknown, worktreePath: string, extraRoots: string[] = []): GuardDecision {
   const roots = allowedRoots(worktreePath, extraRoots);
   const obj = (input ?? {}) as Record<string, unknown>;
 
@@ -643,7 +650,9 @@ export function evaluateToolCall(
     const abs = isAbsolute(p) ? resolve(p) : resolve(worktreePath, p);
     const bad = forbiddenTarget(abs, roots, true);
     if (bad !== null) {
-      return deny(`${toolName} sur ${bad} est hors du worktree (${worktreePath}). Seuls le worktree, /tmp et le dossier temporaire du système sont modifiables.`);
+      return deny(
+        `${toolName} sur ${bad} est hors du worktree (${worktreePath}). Seuls le worktree, /tmp et le dossier temporaire du système sont modifiables.`,
+      );
     }
     return ALLOW;
   }
@@ -683,10 +692,7 @@ export function createGuardCallback(worktreePath: string, extraRoots: string[] =
 }
 
 /** Hooks à passer tels quels dans `Options.hooks`. */
-export function createGuardHooks(
-  worktreePath: string,
-  extraRoots: string[] = [],
-): Partial<Record<HookEvent, HookCallbackMatcher[]>> {
+export function createGuardHooks(worktreePath: string, extraRoots: string[] = []): Partial<Record<HookEvent, HookCallbackMatcher[]>> {
   return {
     PreToolUse: [{ hooks: [createGuardCallback(worktreePath, extraRoots)], onFailure: "block" }],
   };

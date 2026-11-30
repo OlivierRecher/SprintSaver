@@ -147,9 +147,7 @@ export const ConfigSchema = z.object({
     userId: z.number().int(),
   }),
   /** Identité git des commits (défaut : config git globale). */
-  git: z
-    .object({ authorName: z.string().optional(), authorEmail: z.string().optional() })
-    .default({}),
+  git: z.object({ authorName: z.string().optional(), authorEmail: z.string().optional() }).default({}),
   triggerLabel: z.string().default("auto::ready"),
   pollIntervalSec: z.number().int().positive().default(120),
   limits: z

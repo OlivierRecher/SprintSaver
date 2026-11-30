@@ -2,11 +2,25 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MAX_VERIFY_ATTEMPTS, ciImages, createInitServer, initTools, type InitToolsDeps, type InitToolsState } from "../../src/agent/config-tools.js";
+import {
+  MAX_VERIFY_ATTEMPTS,
+  ciImages,
+  createInitServer,
+  initTools,
+  type InitToolsDeps,
+  type InitToolsState,
+} from "../../src/agent/config-tools.js";
 import type { VerificationReport, VerifyInput } from "../../src/init/verify.js";
 import { makeProject } from "../helpers/fakes.js";
 
-const info = { id: 7, name: "shop", pathWithNamespace: "team/shop", httpUrl: "https://gitlab.example.com/team/shop.git", webUrl: "https://gitlab.example.com/team/shop", defaultBranch: "main" };
+const info = {
+  id: 7,
+  name: "shop",
+  pathWithNamespace: "team/shop",
+  httpUrl: "https://gitlab.example.com/team/shop.git",
+  webUrl: "https://gitlab.example.com/team/shop",
+  defaultBranch: "main",
+};
 
 let checkout: string;
 beforeAll(async () => {
@@ -24,17 +38,43 @@ function setup(over: Partial<InitToolsDeps> = {}) {
     takenNames: ["api"],
     suggestedName: "shop",
     triggerLabel: "auto::ready",
-    listLabels: async () => [{ name: "bug", color: "#f00" }, { name: "Doing", color: "#00f" }],
+    listLabels: async () => [
+      { name: "bug", color: "#f00" },
+      { name: "Doing", color: "#00f" },
+    ],
     listStatuses: async () => [{ id: "gid://s/2", name: "In progress" }],
-    ciConfig: async () => ({ source: "merged", yaml: "test:\n  image: python:3.10-slim\n  script: [make test]\n  rules:\n    - if: $CI_PIPELINE_SOURCE == \"merge_request_event\"\n" }),
+    ciConfig: async () => ({
+      source: "merged",
+      yaml: 'test:\n  image: python:3.10-slim\n  script: [make test]\n  rules:\n    - if: $CI_PIPELINE_SOURCE == "merge_request_event"\n',
+    }),
     findCheckouts: async () => ({ matches: [checkout], roots: ["/Users/me/code"], scanned: 42, truncated: false }),
     isCheckout: async (d) => d === checkout,
-    listIgnored: async () => ({ entries: [".env", "apps/web/.env.local", "certs/"], excluded: 4, truncated: false, examplePairs: [[".env", ".env.example"]] }),
+    listIgnored: async () => ({
+      entries: [".env", "apps/web/.env.local", "certs/"],
+      excluded: 4,
+      truncated: false,
+      examplePairs: [[".env", ".env.example"]],
+    }),
     probe: async (tools) => `sondes : ${tools.join(",")}`,
     versionManagers: async () => "uv (…)",
     verify: async (input, attempt): Promise<VerificationReport> => {
       verified.push({ input, attempt });
-      return { attempt, input, verdict: attempt === 1 ? "broken" : "passed", steps: [{ step: "setup", command: input.setupCommand, status: attempt === 1 ? "failed" : "passed", exitCode: attempt === 1 ? 1 : 0, diagnosis: "environment", excerpt: "No module named 'imp'" }], durationMs: 1000 };
+      return {
+        attempt,
+        input,
+        verdict: attempt === 1 ? "broken" : "passed",
+        steps: [
+          {
+            step: "setup",
+            command: input.setupCommand,
+            status: attempt === 1 ? "failed" : "passed",
+            exitCode: attempt === 1 ? 1 : 0,
+            diagnosis: "environment",
+            excerpt: "No module named 'imp'",
+          },
+        ],
+        durationMs: 1000,
+      };
     },
     say: (s) => said.push(s),
     ...over,
@@ -177,9 +217,8 @@ describe("outils MCP de l'agent de configuration", () => {
   });
 
   it("ciImages : images en ligne et sous la forme name:", () => {
-    expect(ciImages("image: node:20\njob:\n  image:\n    name: maven:3.9-eclipse-temurin-17\n    entrypoint: ['']\n  # image: commented\n")).toEqual([
-      "node:20",
-      "maven:3.9-eclipse-temurin-17",
-    ]);
+    expect(
+      ciImages("image: node:20\njob:\n  image:\n    name: maven:3.9-eclipse-temurin-17\n    entrypoint: ['']\n  # image: commented\n"),
+    ).toEqual(["node:20", "maven:3.9-eclipse-temurin-17"]);
   });
 });

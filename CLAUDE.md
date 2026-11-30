@@ -4,7 +4,7 @@ SprintSaver est un CLI TypeScript qui prend en charge les tickets GitLab `auto::
 
 ## Commandes
 
-- `npm run typecheck`, `npm test` (vitest, aucun appel réseau ni modèle) et `npm run build` (tsc vers `dist/`).
+- `npm run check` avant chaque commit : typecheck, lint et format (Biome), tests. Séparément : `npm run typecheck`, `npm run lint` (`npm run format` corrige), `npm test` (vitest, aucun appel réseau ni modèle) et `npm run build` (tsc vers `dist/`).
 - `npm run e2e:local [-- --ci-fail] [-- --opus] [-- --keep]` : banc d'essai avec le vrai moteur, le vrai git et de **vraies sessions Claude** (cela consomme du quota), sur un GitLab simulé. À lancer après toute modification des prompts, des skills ou du moteur.
 - `npm run dev -- <commande>` : exécute le CLI depuis les sources.
 

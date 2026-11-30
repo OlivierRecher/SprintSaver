@@ -30,10 +30,20 @@ export function pickupComment(analysis: AnalysisResult, branch: string, opts: { 
     );
   }
   if (analysis.plan.length > 0) {
-    blocks.push(collapsible(`Plan (${analysis.plan.length} étapes)`, analysis.plan.map((step, i) => listItem(`${i + 1}.`, step))));
+    blocks.push(
+      collapsible(
+        `Plan (${analysis.plan.length} étapes)`,
+        analysis.plan.map((step, i) => listItem(`${i + 1}.`, step)),
+      ),
+    );
   }
   if (analysis.assumptions.length > 0) {
-    blocks.push(collapsible(`Hypothèses (${analysis.assumptions.length})`, analysis.assumptions.map((a) => listItem("-", a))));
+    blocks.push(
+      collapsible(
+        `Hypothèses (${analysis.assumptions.length})`,
+        analysis.assumptions.map((a) => listItem("-", a)),
+      ),
+    );
   }
   const precedents = analysis.precedents.filter((p) => p.relevant);
   if (precedents.length > 0) {
@@ -63,7 +73,9 @@ function relaunchLine(
   unblock: string,
 ): string {
   const where = [`Branche ${codeSpan(input.branch)}`, ...(input.mrUrl ? [`[MR brouillon](${input.mrUrl})`] : [])].join(" · ");
-  const lines = [`${where}. ${unblock}, puis répondez ${codeSpan("/saver retry")} (ou remettez ${codeSpan(input.triggerLabel ?? DEFAULT_TRIGGER_LABEL)}).`];
+  const lines = [
+    `${where}. ${unblock}, puis répondez ${codeSpan("/saver retry")} (ou remettez ${codeSpan(input.triggerLabel ?? DEFAULT_TRIGGER_LABEL)}).`,
+  ];
   const alternatives: string[] = [];
   if (input.skipCi) alternatives.push(`${codeSpan("/saver skip ci")} livre sans CI verte`);
   if (input.skipReview) alternatives.push(`${codeSpan("/saver skip review")} saute la review`);
@@ -164,7 +176,9 @@ export function baseCiBrokenComment(input: {
   );
   const shared = input.sharedJobs ?? [];
   if (shared.length > 0) {
-    blocks.push(`En échec ici comme sur ${codeSpan(input.defaultBranch)} : ${shared.map((name) => codeSpan(name)).join(", ")} (non relancés).`);
+    blocks.push(
+      `En échec ici comme sur ${codeSpan(input.defaultBranch)} : ${shared.map((name) => codeSpan(name)).join(", ")} (non relancés).`,
+    );
   }
   blocks.push(...jobExcerptBlocks(input.jobs));
   blocks.push(relaunchLine({ ...input, skipCi: true }, `Réparez la CI de ${codeSpan(input.defaultBranch)}`));
@@ -181,7 +195,7 @@ export function deliveredComment(input: { mrUrl: string; provenCount: number; to
 }
 
 function finish(blocks: string[]): string {
-  return [...blocks, SIGNATURE].join("\n\n") + "\n";
+  return `${[...blocks, SIGNATURE].join("\n\n")}\n`;
 }
 
 /** Réponse d'une commande refusée ou sans effet. */

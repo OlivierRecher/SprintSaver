@@ -8,15 +8,7 @@
  * créer ou de réinitialiser l'état (sans retrait, pas de prise en charge), et remis si l'état ne peut pas être
  * enregistré.
  */
-import type {
-  AgentRunner,
-  CommandStore,
-  GitLabApi,
-  GitOps,
-  RunRecorder,
-  StateStore,
-  TicketState,
-} from "../contracts.js";
+import type { AgentRunner, CommandStore, GitLabApi, GitOps, RunRecorder, StateStore, TicketState } from "../contracts.js";
 import type { Config, ProjectConfig } from "../config/schema.js";
 import { ticketKey } from "../config/paths.js";
 import { log } from "../log.js";
@@ -70,7 +62,8 @@ export function createTicketProcessor(deps: TicketProcessorDeps): TicketProcesso
       const existing = await deps.store.load(key);
       const req = existing?.resumeRequest;
       const reworking =
-        existing !== null && ((existing.phase === "finalized" && req?.kind === "fix") || (existing.phase === "blocked" && existing.rework !== undefined));
+        existing !== null &&
+        ((existing.phase === "finalized" && req?.kind === "fix") || (existing.phase === "blocked" && existing.rework !== undefined));
 
       if (existing?.phase === "finalized" && !reworking) {
         await alreadyDelivered(deps, project, existing);

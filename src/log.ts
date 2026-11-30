@@ -11,7 +11,10 @@ function build(): pino.Logger {
   return pino(
     { level },
     pino.multistream([
-      { level: level as pino.Level, stream: pino.transport({ target: "pino-pretty", options: { colorize: true, translateTime: "HH:MM:ss", ignore: "pid,hostname" } }) },
+      {
+        level: level as pino.Level,
+        stream: pino.transport({ target: "pino-pretty", options: { colorize: true, translateTime: "HH:MM:ss", ignore: "pid,hostname" } }),
+      },
       { level: level as pino.Level, stream: pino.destination({ dest: file, mkdir: true, sync: true }) },
     ]),
   );

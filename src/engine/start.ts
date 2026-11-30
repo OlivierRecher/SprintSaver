@@ -125,7 +125,10 @@ export async function resumeBlocked(run: TicketRun, previous: TicketState, guida
     ciRetriedShas: [],
     ...withGuidance(previous.guidance, guidance),
   });
-  log.info({ ticket: run.key, resumeCount: run.state.resumeCount }, `Reprise du ticket bloqué ${run.key} (bloqué pour : ${previous.blockedReason ?? "?"})`);
+  log.info(
+    { ticket: run.key, resumeCount: run.state.resumeCount },
+    `Reprise du ticket bloqué ${run.key} (bloqué pour : ${previous.blockedReason ?? "?"})`,
+  );
   await run.save();
 }
 
@@ -135,7 +138,15 @@ export async function resumeBlocked(run: TicketRun, previous: TicketState, guida
  * le remote.
  */
 export async function resumeAcceptingCi(run: TicketRun, previous: TicketState): Promise<void> {
-  const { blockedReason: _reason, blockedAt: _blockedAt, phaseBeforeBlock: _before, blockedByCi: _byCi, resumeRequest: _request, pause: _pause, ...rest } = previous;
+  const {
+    blockedReason: _reason,
+    blockedAt: _blockedAt,
+    phaseBeforeBlock: _before,
+    blockedByCi: _byCi,
+    resumeRequest: _request,
+    pause: _pause,
+    ...rest
+  } = previous;
   run.begin({ ...rest, phase: "pushed" });
   log.warn({ ticket: run.key }, `${run.key} : CI acceptée manuellement, livraison sans pipeline vert`);
   await run.save();
@@ -186,8 +197,19 @@ export async function resumeFrom(run: TicketRun, previous: TicketState, from: Re
 
 /** `skip review` : le HEAD actuel est tenu pour relu, la boucle de review n'est pas rejouée. */
 export async function resumeSkippingReview(run: TicketRun, previous: TicketState): Promise<void> {
-  if (!canSkipReview(previous)) throw new InvalidRunOption(`${run.key} : « skip review » ne s'applique qu'entre les tests verts et la livraison.`);
-  const { blockedReason: _reason, blockedAt: _blockedAt, phaseBeforeBlock: _before, blockedByCi: _byCi, blockedNeedsInfo: _needsInfo, resumeRequest: _request, pause: _pause, pendingRebaseReview: _rebase, ...rest } = previous;
+  if (!canSkipReview(previous))
+    throw new InvalidRunOption(`${run.key} : « skip review » ne s'applique qu'entre les tests verts et la livraison.`);
+  const {
+    blockedReason: _reason,
+    blockedAt: _blockedAt,
+    phaseBeforeBlock: _before,
+    blockedByCi: _byCi,
+    blockedNeedsInfo: _needsInfo,
+    resumeRequest: _request,
+    pause: _pause,
+    pendingRebaseReview: _rebase,
+    ...rest
+  } = previous;
   const reached = previous.phase === "blocked" ? (previous.phaseBeforeBlock ?? "picked") : previous.phase;
   const reachedIndex = TICKET_PHASES.indexOf(reached as (typeof TICKET_PHASES)[number]);
   run.begin({

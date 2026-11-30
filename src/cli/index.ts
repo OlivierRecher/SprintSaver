@@ -15,7 +15,13 @@ function action<A extends unknown[]>(fn: (...args: A) => Promise<void>): (...arg
       await fn(...args);
     } catch (err) {
       // process.exitCode plutôt que process.exit : laisse le logger (flux asynchrone) se vider.
-      console.error(err instanceof ConfigError || err instanceof LockError || err instanceof InvalidRunOption ? err.message : err instanceof Error ? (err.stack ?? err.message) : String(err));
+      console.error(
+        err instanceof ConfigError || err instanceof LockError || err instanceof InvalidRunOption
+          ? err.message
+          : err instanceof Error
+            ? (err.stack ?? err.message)
+            : String(err),
+      );
       process.exitCode = 1;
     }
   };
@@ -36,7 +42,10 @@ program
   )
   .option("--project <chemin>", "projet GitLab à configurer (groupe/projet ou URL) ; répétable", collect, [])
   .option("--yes", "aucune question : accepte les propositions, garde les valeurs existantes ou par défaut pour le reste")
-  .option("--dry-run", "aucune écriture sur GitLab ni dans la config de SprintSaver : la config produite est affichée, ou écrite dans --output")
+  .option(
+    "--dry-run",
+    "aucune écriture sur GitLab ni dans la config de SprintSaver : la config produite est affichée, ou écrite dans --output",
+  )
   .option("--output <fichier>", "écrit la config produite dans ce fichier au lieu de la config de SprintSaver")
   .option("--url <adresse>", "instance GitLab (défaut : config existante, sinon https://gitlab.com)")
   .option("--username <nom>", "jeton de projet : ton username GitLab, à qui assigner les MR (utile avec --yes)")
@@ -66,16 +75,17 @@ Exemples :
   sprintsaver init --yes --dry-run --project https://gitlab.example.com/groupe/projet --output /tmp/config.yaml`,
   )
   .action(
-    action((opts: { project: string[]; yes?: boolean; dryRun?: boolean; output?: string; url?: string; username?: string; agent: boolean }) =>
-      runInit({
-        projects: opts.project,
-        yes: opts.yes === true,
-        dryRun: opts.dryRun === true,
-        agent: opts.agent,
-        ...(opts.output ? { output: opts.output } : {}),
-        ...(opts.url ? { url: opts.url } : {}),
-        ...(opts.username ? { username: opts.username } : {}),
-      }),
+    action(
+      (opts: { project: string[]; yes?: boolean; dryRun?: boolean; output?: string; url?: string; username?: string; agent: boolean }) =>
+        runInit({
+          projects: opts.project,
+          yes: opts.yes === true,
+          dryRun: opts.dryRun === true,
+          agent: opts.agent,
+          ...(opts.output ? { output: opts.output } : {}),
+          ...(opts.url ? { url: opts.url } : {}),
+          ...(opts.username ? { username: opts.username } : {}),
+        }),
     ),
   );
 

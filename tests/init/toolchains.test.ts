@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { defaultProbeDeps, listVersionManagers, probeToolchains, whichAll, type ProbeDeps, type ProbeExecResult } from "../../src/init/toolchains.js";
+import {
+  defaultProbeDeps,
+  listVersionManagers,
+  probeToolchains,
+  whichAll,
+  type ProbeDeps,
+  type ProbeExecResult,
+} from "../../src/init/toolchains.js";
 
 /** Machine simulée : exécutables présents, liens, dossiers et sorties des sondes. */
 function machine(opts: {
@@ -36,7 +43,10 @@ describe("sondes de toolchain", () => {
         "/opt/homebrew/opt/node@20/bin/node": "v20.19.1",
         "/opt/homebrew/opt/node/bin/node": "v26.10.0",
       },
-      links: { "/opt/homebrew/opt/node/bin/node": "/opt/homebrew/Cellar/node/26.10.0/bin/node", "/opt/homebrew/bin/node": "/opt/homebrew/Cellar/node/26.10.0/bin/node" },
+      links: {
+        "/opt/homebrew/opt/node/bin/node": "/opt/homebrew/Cellar/node/26.10.0/bin/node",
+        "/opt/homebrew/bin/node": "/opt/homebrew/Cellar/node/26.10.0/bin/node",
+      },
       dirs: { "/opt/homebrew/opt": ["node", "node@20", "nodenv-other", "openssl@3"] },
     });
     const report = await probeToolchains(["node"], "/repo", deps);
@@ -54,7 +64,12 @@ describe("sondes de toolchain", () => {
     });
     deps.exec = async (file) =>
       file === "/usr/libexec/java_home"
-        ? { code: 0, stdout: "", stderr: "Matching Java Virtual Machines (2):\n    21.0.2 (arm64) \"Temurin\" - /Library/Java/21\n    17.0.10 (arm64) \"Temurin\" - /Library/Java/17\n" }
+        ? {
+            code: 0,
+            stdout: "",
+            stderr:
+              'Matching Java Virtual Machines (2):\n    21.0.2 (arm64) "Temurin" - /Library/Java/21\n    17.0.10 (arm64) "Temurin" - /Library/Java/17\n',
+          }
         : { code: 0, stdout: "", stderr: 'openjdk version "21.0.2"' };
     const report = await probeToolchains(["go", "java", "cobol"], "/repo", deps);
     expect(report).toMatch(/go\n {2}absent du PATH/);
@@ -65,13 +80,19 @@ describe("sondes de toolchain", () => {
   });
 
   it("whichAll dédoublonne par chemin réel", () => {
-    const { deps } = machine({ bins: { "/opt/homebrew/bin/python3": "", "/usr/local/bin/python3": "" }, links: { "/usr/local/bin/python3": "/opt/homebrew/bin/python3" } });
+    const { deps } = machine({
+      bins: { "/opt/homebrew/bin/python3": "", "/usr/local/bin/python3": "" },
+      links: { "/usr/local/bin/python3": "/opt/homebrew/bin/python3" },
+    });
     expect(whichAll("python3", deps)).toEqual(["/opt/homebrew/bin/python3"]);
   });
 
   it("inventaire des gestionnaires de versions : binaires du PATH, nvm et sdkman par leur dossier", async () => {
     const { deps, calls } = machine({
-      bins: { "/opt/homebrew/bin/uv": "uv 0.9.0\ncpython-3.10.22 /Users/me/.local/share/uv/python/…", "/opt/homebrew/bin/fnm": "* v20.11.1\n* v22.3.0" },
+      bins: {
+        "/opt/homebrew/bin/uv": "uv 0.9.0\ncpython-3.10.22 /Users/me/.local/share/uv/python/…",
+        "/opt/homebrew/bin/fnm": "* v20.11.1\n* v22.3.0",
+      },
       dirs: {
         "/Users/me/.nvm/versions/node": ["v18.19.0", "v20.11.1"],
         "/Users/me/.sdkman/candidates": ["java", "maven"],
@@ -100,7 +121,11 @@ describe("sondes de toolchain", () => {
 
 describe("environnement des sondes", () => {
   it("le PATH sondé est celui des commandes du projet : sans les node_modules/.bin d'un script npm", () => {
-    const deps = defaultProbeDeps({ PATH: "/pkg/node_modules/.bin:/node_modules/.bin:/opt/homebrew/bin:/usr/bin", npm_lifecycle_event: "dev", npm_config_local_prefix: "/pkg" });
+    const deps = defaultProbeDeps({
+      PATH: "/pkg/node_modules/.bin:/node_modules/.bin:/opt/homebrew/bin:/usr/bin",
+      npm_lifecycle_event: "dev",
+      npm_config_local_prefix: "/pkg",
+    });
     expect(deps.pathDirs).toEqual(["/opt/homebrew/bin", "/usr/bin"]);
   });
 });

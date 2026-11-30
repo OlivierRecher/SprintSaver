@@ -5,9 +5,7 @@ import { extractImageUploads, formatUnifiedDiff, safeLocalName, stripAnsi, strip
 describe("util", () => {
   it("extractImageUploads repère les formes d'URL et filtre les images", () => {
     const s = "0123456789abcdef0123456789abcdef";
-    const refs = extractImageUploads([
-      `![a](/uploads/${s}/a%20b.png) ![b](/grp/p/uploads/${s}/c.JPG?w=1) [f](/uploads/${s}/f.log)`,
-    ]);
+    const refs = extractImageUploads([`![a](/uploads/${s}/a%20b.png) ![b](/grp/p/uploads/${s}/c.JPG?w=1) [f](/uploads/${s}/f.log)`]);
     expect(refs).toEqual([
       { secret: s, filename: "a%20b.png" },
       { secret: s, filename: "c.JPG" },
@@ -29,7 +27,15 @@ describe("util", () => {
   it("formatUnifiedDiff gère renommage et suppression", () => {
     const d = formatUnifiedDiff([
       { old_path: "a", new_path: "b", new_file: false, renamed_file: true, deleted_file: false, diff: "" },
-      { old_path: "c", new_path: "c", a_mode: "100644", new_file: false, renamed_file: false, deleted_file: true, diff: "@@ -1 +0,0 @@\n-x\n" },
+      {
+        old_path: "c",
+        new_path: "c",
+        a_mode: "100644",
+        new_file: false,
+        renamed_file: false,
+        deleted_file: true,
+        diff: "@@ -1 +0,0 @@\n-x\n",
+      },
     ]);
     expect(d).toBe(
       "diff --git a/a b/b\nrename from a\nrename to b\ndiff --git a/c b/c\ndeleted file mode 100644\n--- a/c\n+++ /dev/null\n@@ -1 +0,0 @@\n-x",

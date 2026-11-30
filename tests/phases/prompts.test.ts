@@ -37,7 +37,22 @@ const ticket: TicketContext = {
     createdAt: "2026-11-01",
   },
   notes: [{ id: 1, authorUsername: "bob", body: "Voir capture", createdAt: "2026-11-02" }],
-  linked: [{ ...{ projectId: 1, iid: 3, title: "Ancien bug", state: "closed", webUrl: "https://gl/issues/3", labels: [], description: "x".repeat(10_000), issueType: "issue", authorUsername: "c", createdAt: "" } }],
+  linked: [
+    {
+      ...{
+        projectId: 1,
+        iid: 3,
+        title: "Ancien bug",
+        state: "closed",
+        webUrl: "https://gl/issues/3",
+        labels: [],
+        description: "x".repeat(10_000),
+        issueType: "issue",
+        authorUsername: "c",
+        createdAt: "",
+      },
+    },
+  ],
   imagePaths: [".sprintsaver/images/shot.png"],
   repo: { branch: "sprintsaver/12-total", defaultBranch: "develop" },
 };
@@ -72,7 +87,18 @@ describe("troncatures", () => {
 describe("contexte du ticket", () => {
   it("contient titre, URL, description, commentaires avec auteurs, liés, images et branches", () => {
     const { context } = buildAnalysePrompt({ ticket, criteria: [{ index: 0, text: "total arrondi", checked: false }], typeHint: null });
-    for (const s of ["Total du panier", "https://gl/issues/12", "Le total est faux.", "@bob", "Voir capture", "#3 Ancien bug", ".sprintsaver/images/shot.png", "origin/develop", "sprintsaver/12-total", "[0] total arrondi"]) {
+    for (const s of [
+      "Total du panier",
+      "https://gl/issues/12",
+      "Le total est faux.",
+      "@bob",
+      "Voir capture",
+      "#3 Ancien bug",
+      ".sprintsaver/images/shot.png",
+      "origin/develop",
+      "sprintsaver/12-total",
+      "[0] total arrondi",
+    ]) {
       expect(context).toContain(s);
     }
     expect(context.length).toBeLessThan(6_000); // description liée tronquée
@@ -127,7 +153,13 @@ describe("phases d'ingénierie", () => {
 
   it("review-fix, ci-fix, rebase-fix, mr-writeup", () => {
     expect(
-      buildReviewFixPrompt({ ticket, analysis, tests, iteration: 1, findings: [{ severity: "blocking", category: "bug", file: "a.ts", line: 4, description: "NPE" }] }).prompt,
+      buildReviewFixPrompt({
+        ticket,
+        analysis,
+        tests,
+        iteration: 1,
+        findings: [{ severity: "blocking", category: "bug", file: "a.ts", line: 4, description: "NPE" }],
+      }).prompt,
     ).toContain("[bug] (a.ts:4) NPE");
     const ci = buildCiFixPrompt({
       ticket,
@@ -139,8 +171,13 @@ describe("phases d'ingénierie", () => {
     });
     expect(ci.prompt).toContain("FIN");
     expect(ci.prompt.length).toBeLessThan(MAX_LOG_CHARS + 2_000);
-    expect(buildRebaseFixPrompt({ ticket, analysis, defaultBranch: "develop", conflictedFiles: ["a.ts"], attempt: 1 }).prompt).toContain("origin/develop");
-    expect(buildMrWriteupPrompt({ ticket, analysis, tests, proofs: [{ index: 0, proven: true, tests: [], reason: "" }], nits: [], diff: "d" }).prompt).toContain("[0]");
+    expect(buildRebaseFixPrompt({ ticket, analysis, defaultBranch: "develop", conflictedFiles: ["a.ts"], attempt: 1 }).prompt).toContain(
+      "origin/develop",
+    );
+    expect(
+      buildMrWriteupPrompt({ ticket, analysis, tests, proofs: [{ index: 0, proven: true, tests: [], reason: "" }], nits: [], diff: "d" })
+        .prompt,
+    ).toContain("[0]");
   });
 });
 
@@ -171,9 +208,18 @@ describe("avant / après", () => {
 
 describe("projet : commandes, mode de test, branches", () => {
   it("le contexte donne commande de test, mode, build, branche de travail et origin/<défaut>", () => {
-    const t: TicketContext = { ...ticket, repo: { ...ticket.repo, testCommand: "pnpm test", buildCommand: "pnpm build", testMode: "local" } };
+    const t: TicketContext = {
+      ...ticket,
+      repo: { ...ticket.repo, testCommand: "pnpm test", buildCommand: "pnpm build", testMode: "local" },
+    };
     const { context } = buildImplementPrompt({ ticket: t, analysis, tests });
-    for (const s of ["Commande de test : `pnpm test`", "Commande de build : `pnpm build`", "Mode de test : `local`", "`sprintsaver/12-total`", "`origin/develop`"]) {
+    for (const s of [
+      "Commande de test : `pnpm test`",
+      "Commande de build : `pnpm build`",
+      "Mode de test : `local`",
+      "`sprintsaver/12-total`",
+      "`origin/develop`",
+    ]) {
       expect(context).toContain(s);
     }
     expect(buildImplementPrompt({ ticket, analysis, tests }).context).toContain("Commande de test : non configurée");
@@ -206,7 +252,7 @@ describe("travail existant sur la branche (reprise après blocage)", () => {
 
 describe("diff envoyé aux sessions", () => {
   const src = "diff --git a/src/cart.ts b/src/cart.ts\n--- a/src/cart.ts\n+++ b/src/cart.ts\n+total\n";
-  const lock = `diff --git a/package-lock.json b/package-lock.json\n${"+\"x\": 1,\n".repeat(5_000)}`;
+  const lock = `diff --git a/package-lock.json b/package-lock.json\n${'+"x": 1,\n'.repeat(5_000)}`;
   const smallSnap = "diff --git a/src/__snapshots__/a.snap b/src/__snapshots__/a.snap\n+petit\n";
   const bigSnap = `diff --git a/src/__snapshots__/b.snap b/src/__snapshots__/b.snap\n${"+gros\n".repeat(5_000)}`;
   const dist = "diff --git a/dist/app.js b/dist/app.js\n+bundle\n";
@@ -244,20 +290,36 @@ describe("rétro", () => {
       outcome: "blocked",
       blockedReason: "plafond",
       projectSkill: "# Pièges\n- lent",
-      summaries: [{ ticketKey: "demo-12", phase: "tests-local", iteration: 1, startedAt: "", durationMs: 3000, outcome: "retry", facts: ["tests en échec : arrondit"] }],
+      summaries: [
+        {
+          ticketKey: "demo-12",
+          phase: "tests-local",
+          iteration: 1,
+          startedAt: "",
+          durationMs: 3000,
+          outcome: "retry",
+          facts: ["tests en échec : arrondit"],
+        },
+      ],
     });
     expect(b.prompt).toContain("Projet : demo");
     expect(b.prompt).toContain("tests en échec : arrondit");
     expect(b.prompt).toContain("# Pièges");
     expect(b.prompt).toContain("skills/projects/demo.md");
     expect(b.context).toBe("");
-    expect(buildRetroPrompt({ projectName: "x", outcome: "finalized", summaries: [], projectSkill: null }).prompt).toContain("fichier absent");
+    expect(buildRetroPrompt({ projectName: "x", outcome: "finalized", summaries: [], projectSkill: null }).prompt).toContain(
+      "fichier absent",
+    );
   });
 });
 
 describe("commandes /saver : consignes et retouches de MR", () => {
   it("les consignes de l'utilisateur sont mises en avant dans le contexte, sur une ligne chacune", () => {
-    const { context } = buildAnalysePrompt({ ticket: { ...ticket, guidance: ["arrondis à l'entier", "deux\nlignes"] }, criteria: [], typeHint: null });
+    const { context } = buildAnalysePrompt({
+      ticket: { ...ticket, guidance: ["arrondis à l'entier", "deux\nlignes"] },
+      criteria: [],
+      typeHint: null,
+    });
     expect(context).toContain("## Consignes de l'utilisateur (à suivre en priorité)");
     expect(context).toContain("- arrondis à l'entier\n- deux lignes");
     expect(buildAnalysePrompt({ ticket, criteria: [], typeHint: null }).context).not.toContain("Consignes de l'utilisateur");

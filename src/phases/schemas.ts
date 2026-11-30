@@ -28,9 +28,7 @@ export const AnalyseOutput = z.object({
     )
     .describe("Tickets/MR/commits similaires examinés"),
   assumptions: z.array(z.string()).describe("Hypothèses prises sur des ambiguïtés mineures"),
-  blockingQuestions: z
-    .array(z.string())
-    .describe("Questions sans lesquelles on ne peut pas implémenter correctement. Vide si aucune."),
+  blockingQuestions: z.array(z.string()).describe("Questions sans lesquelles on ne peut pas implémenter correctement. Vide si aucune."),
 });
 export type AnalyseOutput = z.infer<typeof AnalyseOutput>;
 
@@ -44,18 +42,14 @@ const TestEntrySchema = z.object({
 
 export const WriteTestsOutput = z.object({
   tests: z.array(TestEntrySchema),
-  redEvidence: z
-    .string()
-    .describe("Commande lancée et extrait de sortie montrant que les nouveaux tests échouent avant implémentation"),
+  redEvidence: z.string().describe("Commande lancée et extrait de sortie montrant que les nouveaux tests échouent avant implémentation"),
   notes: z.string().describe("Remarques utiles pour la phase d'implémentation"),
 });
 export type WriteTestsOutput = z.infer<typeof WriteTestsOutput>;
 
 export const ImplementOutput = z.object({
   summary: z.string().describe("Ce qui a été modifié et pourquoi, en quelques lignes"),
-  testsAdjusted: z
-    .array(TestEntrySchema)
-    .describe("Tests ajoutés/modifiés pendant cette phase (vide si aucun)"),
+  testsAdjusted: z.array(TestEntrySchema).describe("Tests ajoutés/modifiés pendant cette phase (vide si aucun)"),
   testsPassingLocally: z.boolean().describe("La suite de tests passe-t-elle d'après tes propres exécutions"),
 });
 export type ImplementOutput = z.infer<typeof ImplementOutput>;
@@ -174,6 +168,8 @@ export const RetroOutput = z.object({
   lessons: z.array(z.string()).describe("Ce qui a coûté des itérations et ce qu'il aurait fallu savoir"),
   patch: z
     .string()
-    .describe("Diff unifié (git apply) sur le dossier skills/, chemins relatifs à la racine du dépôt SprintSaver. Vide si rien à proposer."),
+    .describe(
+      "Diff unifié (git apply) sur le dossier skills/, chemins relatifs à la racine du dépôt SprintSaver. Vide si rien à proposer.",
+    ),
 });
 export type RetroOutput = z.infer<typeof RetroOutput>;

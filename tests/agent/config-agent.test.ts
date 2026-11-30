@@ -28,7 +28,17 @@ function fakeQuery(script: Script) {
 }
 
 const result = (over: Record<string, unknown>) =>
-  ({ type: "result", subtype: "success", is_error: false, num_turns: 12, duration_ms: 90_000, total_cost_usd: 0.4, session_id: "s1", result: "", ...over }) as unknown as SDKMessage;
+  ({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    num_turns: 12,
+    duration_ms: 90_000,
+    total_cost_usd: 0.4,
+    session_id: "s1",
+    result: "",
+    ...over,
+  }) as unknown as SDKMessage;
 
 const server = { type: "sdk", name: "sprintsaver", instance: {} } as unknown as McpSdkServerConfigWithInstance;
 const base = { cwd: "/tmp/wt", projectPath: "team/shop", server, models: { main: SONNET, detect: OPUS }, claudeExecutable: "/bin/claude" };
@@ -72,7 +82,9 @@ describe("agent de configuration", () => {
 
   it("lecture limitée au worktree analysé : le checkout local (et ses secrets) n'est connu que par ses noms de fichiers", () => {
     const wt = "/tmp/ss-scope/wt";
-    expect(readScopeDecision("Read", { file_path: "/Users/me/code/shop/.env" }, wt)).toMatch(/hors du dépôt analysé.*list_local_ignored_files/);
+    expect(readScopeDecision("Read", { file_path: "/Users/me/code/shop/.env" }, wt)).toMatch(
+      /hors du dépôt analysé.*list_local_ignored_files/,
+    );
     expect(readScopeDecision("Grep", { pattern: "KEY", path: "/Users/me/code/shop" }, wt)).not.toBeNull();
     expect(readScopeDecision("Glob", { pattern: "/Users/me/code/shop/**/.env*" }, wt)).not.toBeNull();
     expect(readScopeDecision("Read", { file_path: "../../../etc/passwd" }, wt)).not.toBeNull();
@@ -90,14 +102,26 @@ describe("agent de configuration", () => {
 
   it("le prompt demande la délégation des commandes et le mapping des trois rôles de statut", () => {
     const p = configAgentPrompt("g/p");
-    for (const needle of ["get_project_info", "find_local_checkout", "analyse_ci", "list_native_statuses", "list_labels", "inProgress", "inReview", "blocked", "typeLabels"]) {
+    for (const needle of [
+      "get_project_info",
+      "find_local_checkout",
+      "analyse_ci",
+      "list_native_statuses",
+      "list_labels",
+      "inProgress",
+      "inReview",
+      "blocked",
+      "typeLabels",
+    ]) {
       expect(p).toContain(needle);
     }
   });
 
   it("sortie invalide : une relance sur la même session, puis succès", async () => {
     const { queryFn, seen } = fakeQuery((_p, call) =>
-      call === 1 ? [result({ structured_output: { name: "x" } })] : [result({ structured_output: agentProposal(), num_turns: 1, total_cost_usd: 0.45 })],
+      call === 1
+        ? [result({ structured_output: { name: "x" } })]
+        : [result({ structured_output: agentProposal(), num_turns: 1, total_cost_usd: 0.45 })],
     );
     const res = await runConfigAgent({ ...base, queryFn });
     expect(seen).toHaveLength(2);
@@ -111,15 +135,20 @@ describe("agent de configuration", () => {
     await expect(
       runConfigAgent({ ...base, queryFn: fakeQuery(() => [result({ subtype: "error_max_turns", errors: ["trop de tours"] })]).queryFn }),
     ).rejects.toThrow(/error_max_turns.*trop de tours/);
-    await expect(runConfigAgent({ ...base, queryFn: fakeQuery(() => [result({ structured_output: { name: 1 } })]).queryFn })).rejects.toThrow(
-      /invalide après relance/,
-    );
+    await expect(
+      runConfigAgent({ ...base, queryFn: fakeQuery(() => [result({ structured_output: { name: 1 } })]).queryFn }),
+    ).rejects.toThrow(/invalide après relance/);
     await expect(runConfigAgent({ ...base, queryFn: fakeQuery(() => []).queryFn })).rejects.toThrow(/sans résultat/);
   });
 
   it("plusieurs messages result (sous-agent en arrière-plan) : le dernier fait foi, tours et durées cumulés", async () => {
     const { queryFn } = fakeQuery(() => [
-      result({ structured_output: agentProposal({ setupCommand: "", testCommand: "" }), num_turns: 9, duration_ms: 13_000, total_cost_usd: 0.12 }),
+      result({
+        structured_output: agentProposal({ setupCommand: "", testCommand: "" }),
+        num_turns: 9,
+        duration_ms: 13_000,
+        total_cost_usd: 0.12,
+      }),
       result({ structured_output: agentProposal(), num_turns: 2, duration_ms: 7_000, total_cost_usd: 0.18 }),
     ]);
     const res = await runConfigAgent({ ...base, queryFn });
@@ -133,7 +162,10 @@ describe("agent de configuration", () => {
     const transcriptPath = join(tmp, "init", "t.jsonl");
     const said: string[] = [];
     const { queryFn } = fakeQuery(() => [
-      { type: "assistant", message: { content: [{ type: "tool_use", name: "Agent", input: { subagent_type: "detect-commands" } }] } } as unknown as SDKMessage,
+      {
+        type: "assistant",
+        message: { content: [{ type: "tool_use", name: "Agent", input: { subagent_type: "detect-commands" } }] },
+      } as unknown as SDKMessage,
       result({ structured_output: agentProposal() }),
     ]);
     await runConfigAgent({ ...base, queryFn, transcriptPath, say: (s) => said.push(s) });

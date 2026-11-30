@@ -23,7 +23,10 @@ import { createGitLabRest } from "../../src/gitlab/rest.js";
 
 function rest(routes: FakeRoute[]) {
   const ff = fakeFetch(routes);
-  return { rest: createGitLabRest("https://gitlab.example.com", "t", { fetch: ff.fetch, sleep: async () => {}, retryDelayMs: 1 }), calls: ff.calls };
+  return {
+    rest: createGitLabRest("https://gitlab.example.com", "t", { fetch: ff.fetch, sleep: async () => {}, retryDelayMs: 1 }),
+    calls: ff.calls,
+  };
 }
 
 describe("detectStacks", () => {
@@ -43,12 +46,18 @@ describe("detectStacks", () => {
       testCommand: "pnpm test",
       buildCommand: undefined,
     });
-    expect(detectStacks(["package.json", "yarn.lock"], { "package.json": pkg({ test: "x" }) })[0]?.setupCommand).toBe("yarn --frozen-lockfile");
+    expect(detectStacks(["package.json", "yarn.lock"], { "package.json": pkg({ test: "x" }) })[0]?.setupCommand).toBe(
+      "yarn --frozen-lockfile",
+    );
     expect(detectStacks(["package.json", "yarn.lock", ".yarnrc.yml"], {})[0]?.setupCommand).toBe("yarn install --immutable");
   });
 
   it("dotnet, maven, gradle, python, go", () => {
-    expect(detectStacks(["App.sln", "src"])[0]).toMatchObject({ stack: "dotnet", setupCommand: "dotnet restore", testCommand: "dotnet test" });
+    expect(detectStacks(["App.sln", "src"])[0]).toMatchObject({
+      stack: "dotnet",
+      setupCommand: "dotnet restore",
+      testCommand: "dotnet test",
+    });
     expect(detectStacks(["pom.xml"])[0]).toMatchObject({ stack: "maven", testCommand: "mvn -q -B test" });
     expect(detectStacks(["build.gradle.kts", "gradlew"])[0]).toMatchObject({ stack: "gradle", testCommand: "./gradlew test" });
     expect(detectStacks(["pyproject.toml", "uv.lock"])[0]).toMatchObject({ stack: "python", testCommand: "uv run pytest" });
@@ -80,10 +89,20 @@ describe("détections diverses", () => {
         yaml("workflow:", "  rules:", '    - if: $CI_PIPELINE_SOURCE == "merge_request_event"', "      when: never", "    - when: always"),
       ),
     ).toBe("branch");
-    expect(detectCiSource(yaml("job:", "  rules:", `    - { if: '$CI_PIPELINE_SOURCE == "merge_request_event"', when: never }`, "    - when: on_success"))).toBe("branch");
-    expect(detectCiSource(yaml("job:", "  rules:", "    - when: never", '      if: $CI_PIPELINE_SOURCE == "merge_request_event"', "    - when: always"))).toBe("branch");
+    expect(
+      detectCiSource(
+        yaml("job:", "  rules:", `    - { if: '$CI_PIPELINE_SOURCE == "merge_request_event"', when: never }`, "    - when: on_success"),
+      ),
+    ).toBe("branch");
+    expect(
+      detectCiSource(
+        yaml("job:", "  rules:", "    - when: never", '      if: $CI_PIPELINE_SOURCE == "merge_request_event"', "    - when: always"),
+      ),
+    ).toBe("branch");
     expect(detectCiSource(yaml("job:", "  rules:", '    - if: $CI_PIPELINE_SOURCE != "merge_request_event"'))).toBe("branch");
-    expect(detectCiSource(yaml("job:", "  rules:", '    # - if: $CI_PIPELINE_SOURCE == "merge_request_event"', "    - when: always"))).toBe("branch");
+    expect(detectCiSource(yaml("job:", "  rules:", '    # - if: $CI_PIPELINE_SOURCE == "merge_request_event"', "    - when: always"))).toBe(
+      "branch",
+    );
     expect(detectCiSource(yaml("test:", "  except:", "    - merge_requests"))).toBe("branch");
     expect(detectCiSource(yaml("test:", "  except:", "    refs:", "      - merge_requests"))).toBe("branch");
 
@@ -100,9 +119,13 @@ describe("détections diverses", () => {
         ),
       ),
     ).toBe("merge_request");
-    expect(detectCiSource(yaml("job:", "  rules:", '    - if: $CI_PIPELINE_SOURCE == "merge_request_event"', "      when: manual"))).toBe("merge_request");
+    expect(detectCiSource(yaml("job:", "  rules:", '    - if: $CI_PIPELINE_SOURCE == "merge_request_event"', "      when: manual"))).toBe(
+      "merge_request",
+    );
     expect(detectCiSource(yaml("job:", "  rules:", "    - if: $CI_PIPELINE_SOURCE =~ /merge_request_event/"))).toBe("merge_request");
-    expect(detectCiSource(yaml("job:", "  rules:", '    - if: $CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "merge_request_event"'))).toBe("merge_request");
+    expect(
+      detectCiSource(yaml("job:", "  rules:", '    - if: $CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "merge_request_event"')),
+    ).toBe("merge_request");
     expect(detectCiSource(yaml("test:", "  only:", "    refs:", "      - merge_requests"))).toBe("merge_request");
     expect(detectCiSource(yaml("test:", "  only: [merge_requests]"))).toBe("merge_request");
     expect(detectCiSource(yaml("test:", "  except: [merge_requests]"))).toBe("branch");
@@ -120,9 +143,19 @@ describe("détections diverses", () => {
 
 describe("appels réseau (simulés)", () => {
   it("listMemberProjects pagine avec membership et archived=false", async () => {
-    const proj = (id: number) => ({ id, name: `p${id}`, path_with_namespace: `g/p${id}`, http_url_to_repo: `h${id}`, web_url: `w${id}`, default_branch: id === 2 ? null : "dev" });
+    const proj = (id: number) => ({
+      id,
+      name: `p${id}`,
+      path_with_namespace: `g/p${id}`,
+      http_url_to_repo: `h${id}`,
+      web_url: `w${id}`,
+      default_branch: id === 2 ? null : "dev",
+    });
     const { rest: r, calls } = rest([
-      { path: "/projects", respond: (req) => (req.query.get("page") === "1" ? { json: [proj(1)], headers: { "x-next-page": "2" } } : { json: [proj(2)] }) },
+      {
+        path: "/projects",
+        respond: (req) => (req.query.get("page") === "1" ? { json: [proj(1)], headers: { "x-next-page": "2" } } : { json: [proj(2)] }),
+      },
     ]);
     const list = await listMemberProjects(r);
     expect(list.map((p) => [p.id, p.defaultBranch])).toEqual([
@@ -137,10 +170,15 @@ describe("appels réseau (simulés)", () => {
     const { rest: r } = rest([
       {
         path: "/projects/5/repository/tree",
-        respond: { json: ["package.json", "package-lock.json", ".gitlab-ci.yml", ".worktreeinclude"].map((name) => ({ name, type: "blob" })) },
+        respond: {
+          json: ["package.json", "package-lock.json", ".gitlab-ci.yml", ".worktreeinclude"].map((name) => ({ name, type: "blob" })),
+        },
       },
       { path: "/projects/5/repository/files/package.json/raw", respond: { text: '{"scripts":{"test":"vitest"}}' } },
-      { path: "/projects/5/repository/files/.gitlab-ci.yml/raw", respond: { text: "rules:\n  - if: $CI_PIPELINE_SOURCE == 'merge_request_event'" } },
+      {
+        path: "/projects/5/repository/files/.gitlab-ci.yml/raw",
+        respond: { text: "rules:\n  - if: $CI_PIPELINE_SOURCE == 'merge_request_event'" },
+      },
     ]);
     const a = await analyseProject(r, 5, "main");
     expect(a.stacks[0]).toMatchObject({ stack: "node", testCommand: "npm test" });
@@ -160,7 +198,18 @@ describe("appels réseau (simulés)", () => {
                 workItemTypes: {
                   nodes: [
                     { name: "Epic", widgetDefinitions: [{ allowedStatuses: [{ id: "e1", name: "E" }] }] },
-                    { name: "Issue", widgetDefinitions: [{}, { allowedStatuses: [{ id: "s1", name: "To do" }, { id: "s2", name: "In progress" }] }] },
+                    {
+                      name: "Issue",
+                      widgetDefinitions: [
+                        {},
+                        {
+                          allowedStatuses: [
+                            { id: "s1", name: "To do" },
+                            { id: "s2", name: "In progress" },
+                          ],
+                        },
+                      ],
+                    },
                   ],
                 },
               },
@@ -173,7 +222,9 @@ describe("appels réseau (simulés)", () => {
       { id: "s1", name: "To do" },
       { id: "s2", name: "In progress" },
     ]);
-    const { rest: bad } = rest([{ method: "POST", path: "/api/graphql", respond: { json: { errors: [{ message: "Field 'workItemTypes' doesn't exist" }] } } }]);
+    const { rest: bad } = rest([
+      { method: "POST", path: "/api/graphql", respond: { json: { errors: [{ message: "Field 'workItemTypes' doesn't exist" }] } } },
+    ]);
     expect(await listAllowedStatuses(bad, "g/p")).toEqual([]);
   });
 
@@ -283,13 +334,19 @@ describe("resolveApiBase", () => {
 
   it("URL d'un ticket ou d'un .git : ignore la partie après /-/ et l'extension", async () => {
     const { fetchFn } = instance("https://gitlab.com");
-    expect(await resolveApiBase("https://gitlab.com/grp/sub/app/-/issues/12", fetchFn)).toEqual({ base: "https://gitlab.com", projectPath: "grp/sub/app" });
+    expect(await resolveApiBase("https://gitlab.com/grp/sub/app/-/issues/12", fetchFn)).toEqual({
+      base: "https://gitlab.com",
+      projectPath: "grp/sub/app",
+    });
     expect(await resolveApiBase("https://gitlab.com/grp/app.git", fetchFn)).toEqual({ base: "https://gitlab.com", projectPath: "grp/app" });
   });
 
   it("instance installée sous un chemin, et adresse déjà correcte", async () => {
     const { fetchFn } = instance("https://exemple.fr/gitlab");
-    expect(await resolveApiBase("https://exemple.fr/gitlab/grp/app", fetchFn)).toEqual({ base: "https://exemple.fr/gitlab", projectPath: "grp/app" });
+    expect(await resolveApiBase("https://exemple.fr/gitlab/grp/app", fetchFn)).toEqual({
+      base: "https://exemple.fr/gitlab",
+      projectPath: "grp/app",
+    });
     expect(await resolveApiBase("https://exemple.fr/gitlab/", fetchFn)).toEqual({ base: "https://exemple.fr/gitlab" });
   });
 
@@ -308,7 +365,9 @@ describe("findUserByUsername : recherche refusée par l'instance", () => {
 
 describe("config CI et projet par chemin (init, ADR amendement 5)", () => {
   it("getCiConfig : config fusionnée de l'API de validation, includes développés", async () => {
-    const { rest: r, calls } = rest([{ path: "/projects/7/ci/lint", respond: { json: { valid: true, merged_yaml: "test:\n  image: node:20\n" } } }]);
+    const { rest: r, calls } = rest([
+      { path: "/projects/7/ci/lint", respond: { json: { valid: true, merged_yaml: "test:\n  image: node:20\n" } } },
+    ]);
     expect(await getCiConfig(r, 7, "main")).toEqual({ source: "merged", yaml: "test:\n  image: node:20\n" });
     expect(calls[0]!.query.get("content_ref")).toBe("main");
   });
@@ -324,9 +383,23 @@ describe("config CI et projet par chemin (init, ADR amendement 5)", () => {
   });
 
   it("getProject : par chemin encodé ou par id", async () => {
-    const p = { id: 7, name: "shop", path_with_namespace: "team/shop", http_url_to_repo: "https://g/team/shop.git", web_url: "https://g/team/shop", default_branch: null };
+    const p = {
+      id: 7,
+      name: "shop",
+      path_with_namespace: "team/shop",
+      http_url_to_repo: "https://g/team/shop.git",
+      web_url: "https://g/team/shop",
+      default_branch: null,
+    };
     const { rest: r, calls } = rest([{ path: "/projects/team/shop", respond: { json: p } }]);
-    expect(await getProject(r, "team/shop")).toEqual({ id: 7, name: "shop", pathWithNamespace: "team/shop", httpUrl: "https://g/team/shop.git", webUrl: "https://g/team/shop", defaultBranch: "main" });
+    expect(await getProject(r, "team/shop")).toEqual({
+      id: 7,
+      name: "shop",
+      pathWithNamespace: "team/shop",
+      httpUrl: "https://g/team/shop.git",
+      webUrl: "https://g/team/shop",
+      defaultBranch: "main",
+    });
     expect(calls[0]!.path).toBe("/projects/team%2Fshop");
   });
 });

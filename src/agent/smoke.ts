@@ -27,7 +27,11 @@ export async function agentSmokeTest(cwd: string, queryFn: QueryFn = query, clau
       model: SONNET,
       settingSources: [],
       strictMcpConfig: true,
-      systemPrompt: { type: "preset", preset: "claude_code", append: "Test de fonctionnement de SprintSaver : réponds via la sortie structurée." },
+      systemPrompt: {
+        type: "preset",
+        preset: "claude_code",
+        append: "Test de fonctionnement de SprintSaver : réponds via la sortie structurée.",
+      },
       permissionMode: "bypassPermissions",
       allowDangerouslySkipPermissions: true,
       hooks: createGuardHooks(cwd),

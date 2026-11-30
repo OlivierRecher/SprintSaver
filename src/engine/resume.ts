@@ -21,7 +21,10 @@ function reachedAtLeast(state: TicketState, phase: TicketPhase): boolean {
 /** Phase « atteinte » à poser pour que le moteur exécute `from` ensuite, ou la raison de l'impossibilité. */
 export function retryTarget(from: RetryPhase, state: TicketState): RetryTarget {
   const noAnalysis: RetryTarget = { ok: false, reason: "pas d'analyse pour ce ticket : utilisez `retry analyse`" };
-  const tooEarly = (what: string): RetryTarget => ({ ok: false, reason: `le ticket n'a pas encore atteint ${what} : utilisez une phase plus tôt` });
+  const tooEarly = (what: string): RetryTarget => ({
+    ok: false,
+    reason: `le ticket n'a pas encore atteint ${what} : utilisez une phase plus tôt`,
+  });
   switch (from) {
     case "analyse":
       return { ok: true, phase: reachedAtLeast(state, "prepared") ? "prepared" : "picked" };

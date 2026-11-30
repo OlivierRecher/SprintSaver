@@ -34,7 +34,7 @@ export async function rebaseWithFixes(run: TicketRun): Promise<RebaseResult> {
   let attemptsThisStop = 0;
   let currentStop: string | null = null;
   while (!rebase.ok) {
-    rebase.conflictedFiles.forEach((f) => conflicted.add(f));
+    for (const f of rebase.conflictedFiles) conflicted.add(f);
     const stopId = await rebaseStopId(run, rebase.conflictedFiles);
     if (stopId !== currentStop) {
       currentStop = stopId;

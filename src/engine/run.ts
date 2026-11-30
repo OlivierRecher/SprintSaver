@@ -187,7 +187,10 @@ export class TicketRun {
   async handleFailure(err: unknown): Promise<"stopped" | "blocked"> {
     if (err instanceof AgentRunError && err.reason === "aborted") {
       await this.abortRebaseQuietly();
-      log.warn({ ticket: this.key, phase: this.state.phase }, `Session ${err.phase} interrompue : ${this.key} reprendra après « ${this.state.phase} »`);
+      log.warn(
+        { ticket: this.key, phase: this.state.phase },
+        `Session ${err.phase} interrompue : ${this.key} reprendra après « ${this.state.phase} »`,
+      );
       return "stopped";
     }
     // Après une demande d'arrêt, une erreur technique vient très probablement du Ctrl+C reçu par une
