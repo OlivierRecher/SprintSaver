@@ -13,7 +13,15 @@ export async function watchCommand(): Promise<void> {
     const stop = installStopHandler();
     try {
       await runWatch(
-        { config, gitlab: app.gitlab, store: app.store, processor: app.processor, purgeOldRuns: app.purgeOldRuns },
+        {
+          config,
+          gitlab: app.gitlab,
+          store: app.store,
+          processor: app.processor,
+          purgeOldRuns: app.purgeOldRuns,
+          commands: app.commands,
+          commandStore: app.commandStore,
+        },
         { signal: stop.signal, immediateSignal: stop.immediateSignal },
       );
     } finally {

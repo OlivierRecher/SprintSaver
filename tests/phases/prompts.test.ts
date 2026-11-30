@@ -10,6 +10,7 @@ import {
   buildRebaseFixPrompt,
   buildRetroPrompt,
   buildReviewFixPrompt,
+  buildReworkPrompt,
   buildReviewPrompt,
   buildTestFixPrompt,
   buildUiCapturesPrompt,
@@ -251,5 +252,41 @@ describe("rétro", () => {
     expect(b.prompt).toContain("skills/projects/demo.md");
     expect(b.context).toBe("");
     expect(buildRetroPrompt({ projectName: "x", outcome: "finalized", summaries: [], projectSkill: null }).prompt).toContain("fichier absent");
+  });
+});
+
+describe("commandes /saver : consignes et retouches de MR", () => {
+  it("les consignes de l'utilisateur sont mises en avant dans le contexte, sur une ligne chacune", () => {
+    const { context } = buildAnalysePrompt({ ticket: { ...ticket, guidance: ["arrondis à l'entier", "deux\nlignes"] }, criteria: [], typeHint: null });
+    expect(context).toContain("## Consignes de l'utilisateur (à suivre en priorité)");
+    expect(context).toContain("- arrondis à l'entier\n- deux lignes");
+    expect(buildAnalysePrompt({ ticket, criteria: [], typeHint: null }).context).not.toContain("Consignes de l'utilisateur");
+  });
+
+  it("retouches : fils non résolus avec position, consigne, et rappel de ne pas commiter", () => {
+    const { prompt, context } = buildReworkPrompt({
+      ticket,
+      analysis,
+      tests,
+      threads: [
+        { id: "abc", file: "src/cart.ts", line: 12, notes: [{ id: 1, authorUsername: "bob", body: "renomme x\nen total", createdAt: "" }] },
+        { id: "def", notes: [{ id: 2, authorUsername: "eve", body: "pourquoi ?", createdAt: "" }] },
+      ],
+      guidance: "garde le nom public",
+    });
+    expect(prompt).toContain("Fils de discussion non résolus (2)");
+    expect(prompt).toContain("### Fil `abc` — src/cart.ts:12");
+    expect(prompt).toContain("@bob : renomme x\n> en total");
+    expect(prompt).toContain("### Fil `def`\n");
+    expect(prompt).toContain("## Consigne de l'utilisateur\n\ngarde le nom public");
+    expect(prompt).toContain("Ne commite pas et ne pousse pas");
+    expect(context).toContain("Total du panier");
+    expect(context).toContain("[0] total arrondi");
+  });
+
+  it("retouches sans fil : la consigne seule suffit", () => {
+    const { prompt } = buildReworkPrompt({ ticket, analysis, tests, threads: [], guidance: "ajoute un test" });
+    expect(prompt).not.toContain("Fils de discussion");
+    expect(prompt).toContain("ajoute un test");
   });
 });

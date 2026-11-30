@@ -85,14 +85,34 @@ Git ≥ 2.30 est requis (`--force-if-includes`).
 5. Il rebase sur la branche par défaut et rédige la MR. Si le changement touche l'interface, il lance l'application avant et après le ticket et met les captures côte à côte dans la MR ; s'il touche des données ou une API, il montre chaque contrat en diff avant/après.
 6. Il passe la MR en Ready et te l'assigne, coche les critères prouvés sur le ticket et passe celui-ci « livré en review ».
 
-Si un plafond est atteint, si une question bloque ou si la CI de la branche par défaut est cassée, le ticket passe « bloqué » avec un commentaire. Le worktree est conservé dans `~/.sprintsaver/worktrees/`. Pour relancer, réponds si besoin, puis **remets `auto::ready`** : SprintSaver reprend sur la branche existante.
+Si un plafond est atteint, si une question bloque ou si la CI de la branche par défaut est cassée, le ticket passe « bloqué » avec un commentaire. Le worktree est conservé dans `~/.sprintsaver/worktrees/`. Pour relancer : **réponds `/saver retry`** en commentaire (ou remets `auto::ready`) ; SprintSaver reprend sur la branche existante. Pour une question posée par l'outil, ta réponse suffit.
+
+Un commentaire de statut, mis à jour en place sur le ticket, montre l'avancement (étapes, compteurs, temps, MR).
+
+### Piloter depuis GitLab : commandes `/saver`
+
+Écris une commande au début d'une ligne, en commentaire du ticket ou de la MR (`watch` doit tourner ; ✅ ou ❌ confirme la lecture, 30 s au plus). Seuls toi et les comptes de `commands.allowedUsers` (config) sont écoutés.
+
+| Commande | Effet |
+|---|---|
+| `/saver status` · `/saver help` | état du ticket · liste des commandes |
+| `/saver retry [consigne]` | reprend un ticket bloqué ; la consigne est transmise aux sessions |
+| `/saver retry analyse\|tests\|code\|review\|ci [consigne]` | repart de cette phase, sur la branche existante |
+| `/saver skip ci` · `/saver skip review` | livre sans CI verte · saute la review bloquée (signalé dans la MR) |
+| `/saver plan` puis `/saver go [consigne]` | publie le plan après l'analyse et attend ton `go` (`plan` s'écrit avant la prise en charge) |
+| `/saver stop` · `/saver abort` | pause après la phase en cours · tout de suite ; `go` reprend |
+| `/saver fix [consigne]` | sur une MR livrée : corrige les fils non résolus et la consigne, répond dans chaque fil et résout ceux corrigés |
+| `/saver next` | passe ce ticket en tête de la file |
+| `/saver opus` · `/saver budget 4h` · `/saver no-chrome` | options du ticket |
+| `/saver restart confirm` | repart de zéro (branche distante et état supprimés) |
 
 ## Données locales (`~/.sprintsaver/`)
 
 | Chemin | Contenu |
 |---|---|
 | `config.yaml` | Configuration |
-| `state/<projet>-<iid>.json` | État d'un ticket. Le supprimer, avec la branche, force un redémarrage complet. |
+| `state/<projet>-<iid>.json` | État d'un ticket. Le supprimer, avec la branche, force un redémarrage complet (ou `/saver restart confirm`). |
+| `commands.json` | Commentaires déjà lus par ticket et options demandées avant la prise en charge |
 | `repos/<projet>` | Clones de référence |
 | `worktrees/<projet>-<iid>` | Worktrees en cours ou bloqués (`<projet>-<iid>.avant` : version de base, le temps des captures d'écran) |
 | `runs/<projet>-<iid>/` | Transcripts des sessions (purgés après 30 jours), `summaries.jsonl`, `retro.md`, `retro.patch` |
@@ -124,6 +144,6 @@ npm test
 
 ## Limites connues (v1)
 
-- Aucune restriction sur qui peut poser `auto::ready`, et les sessions tournent en `bypassPermissions` sans sandbox (un garde-fou bloque seulement les push et les écritures hors du worktree).
-- Les commentaires de review sur la MR ne sont pas repris automatiquement.
+- Aucune restriction sur qui peut poser `auto::ready` (les commandes `/saver`, elles, sont réservées), et les sessions tournent en `bypassPermissions` sans sandbox (un garde-fou bloque seulement les push et les écritures hors du worktree).
+- Les commentaires de review sur la MR ne sont repris que sur commande (`/saver fix`).
 - Un seul ticket est traité à la fois, et seulement quand ton poste est allumé avec `watch` lancé.

@@ -131,7 +131,7 @@ describe("renderMrDescription", () => {
     expect(md).toContain(
       [
         "## À vérifier",
-        "- **CI rouge acceptée manuellement** (`sprintsaver run --accept-ci`) : aucun pipeline vert sur ce code.",
+        "- **CI rouge acceptée manuellement** (`/saver skip ci` ou `--accept-ci`) : aucun pipeline vert sur ce code.",
         "- **CI non exécutée** : aucun runner disponible ([pipeline](https://gitlab.example.com/g/p/-/pipelines/7)).",
         "- Jobs instables : `test:e2e`, `lint` (vert à la 2ᵉ tentative).",
       ].join("\n"),

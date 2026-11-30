@@ -15,7 +15,9 @@ import type {
   Job,
   MrRef,
   MrSummary,
+  MrThread,
   Note,
+  NoteTarget,
   Pipeline,
   PipelineOutcome,
   PipelineStatus,
@@ -67,6 +69,21 @@ interface RawNote {
   system: boolean;
   author?: { username: string } | null;
   created_at: string;
+}
+
+interface RawDiscussion {
+  id: string;
+  individual_note: boolean;
+  notes: {
+    id: number;
+    body: string;
+    system: boolean;
+    resolvable?: boolean;
+    resolved?: boolean;
+    author?: { username: string } | null;
+    created_at: string;
+    position?: { new_path?: string; old_path?: string; new_line?: number | null; old_line?: number | null } | null;
+  }[];
 }
 
 interface RawLabelEvent {
@@ -291,6 +308,82 @@ export class GitLabApiImpl implements GitLabApi {
 
   async comment(projectId: number, iid: number, body: string): Promise<void> {
     await this.rest.post(`${this.issuePath(projectId, iid)}/notes`, { body });
+  }
+
+  async postNote(projectId: number, iid: number, body: string): Promise<number> {
+    const note = await this.rest.post<{ id: number }>(`${this.issuePath(projectId, iid)}/notes`, { body });
+    return note.id;
+  }
+
+  async updateNote(projectId: number, iid: number, noteId: number, body: string): Promise<void> {
+    await this.rest.put(`${this.issuePath(projectId, iid)}/notes/${noteId}`, { body });
+  }
+
+  private mrPath(projectId: number, mrIid: number): string {
+    return `/projects/${pid(projectId)}/merge_requests/${mrIid}`;
+  }
+
+  async getMrNotes(projectId: number, mrIid: number): Promise<Note[]> {
+    const notes = await this.rest.paginate<RawNote>(`${this.mrPath(projectId, mrIid)}/notes`, {
+      sort: "asc",
+      order_by: "created_at",
+    });
+    return notes
+      .filter((n) => !n.system)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id)
+      .map((n) => ({ id: n.id, authorUsername: n.author?.username ?? "", body: n.body, createdAt: n.created_at }));
+  }
+
+  async commentMr(projectId: number, mrIid: number, body: string): Promise<void> {
+    await this.rest.post(`${this.mrPath(projectId, mrIid)}/notes`, { body });
+  }
+
+  async reactToNote(target: NoteTarget, noteId: number, emoji: string): Promise<void> {
+    const base = target.kind === "mr" ? this.mrPath(target.projectId, target.iid) : this.issuePath(target.projectId, target.iid);
+    try {
+      await this.rest.post(`${base}/notes/${noteId}/award_emoji`, { name: emoji });
+    } catch (err) {
+      // Réaction déjà posée : GitLab répond 404 « has already been taken ».
+      if (err instanceof GitLabHttpError && (err.status === 404 || err.status === 409)) return;
+      throw err;
+    }
+  }
+
+  async listOpenMrThreads(projectId: number, mrIid: number): Promise<MrThread[]> {
+    const raw = await this.rest.paginate<RawDiscussion>(`${this.mrPath(projectId, mrIid)}/discussions`);
+    const threads: MrThread[] = [];
+    for (const d of raw) {
+      const notes = d.notes.filter((n) => !n.system);
+      const first = notes[0];
+      if (d.individual_note || !first?.resolvable || notes.some((n) => n.resolved)) continue;
+      const pos = first.position;
+      const file = pos?.new_path ?? pos?.old_path ?? undefined;
+      const line = pos?.new_line ?? pos?.old_line ?? undefined;
+      threads.push({
+        id: d.id,
+        notes: notes.map((n) => ({ id: n.id, authorUsername: n.author?.username ?? "", body: n.body, createdAt: n.created_at })),
+        ...(file ? { file } : {}),
+        ...(line ? { line } : {}),
+      });
+    }
+    return threads;
+  }
+
+  async replyToMrThread(projectId: number, mrIid: number, threadId: string, body: string): Promise<void> {
+    await this.rest.post(`${this.mrPath(projectId, mrIid)}/discussions/${encodeURIComponent(threadId)}/notes`, { body });
+  }
+
+  async resolveMrThread(projectId: number, mrIid: number, threadId: string): Promise<void> {
+    await this.rest.put(`${this.mrPath(projectId, mrIid)}/discussions/${encodeURIComponent(threadId)}`, { resolved: true });
+  }
+
+  async deleteBranch(projectId: number, branch: string): Promise<void> {
+    try {
+      await this.rest.request("DELETE", `/projects/${pid(projectId)}/repository/branches/${encodeURIComponent(branch)}`);
+    } catch (err) {
+      if (err instanceof GitLabHttpError && err.status === 404) return;
+      throw err;
+    }
   }
 
   /**

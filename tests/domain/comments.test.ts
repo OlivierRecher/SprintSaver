@@ -74,7 +74,7 @@ describe("needsInfoComment", () => {
   });
 
   it("explique comment relancer et signe", () => {
-    expect(body).toContain("Répondez en commentaire, puis remettez `auto::ready`.");
+    expect(body).toContain("Répondez en commentaire : l'analyse reprend dès votre réponse (ou remettez `auto::ready`).");
     expect(needsInfoComment(["q"], [], "bot::go")).toContain("remettez `bot::go`");
     expectSigned(body);
   });
@@ -95,18 +95,20 @@ describe("blockedComment", () => {
     });
     expect(body.startsWith("@alice\n\n**Bloqué** : tests toujours rouges après 3 itérations\n\n- `vat.test.ts` échoue\n- timeout sur e2e")).toBe(true);
     expect(body).toContain(
-      "Branche `sprintsaver/42-tva` · [MR brouillon](https://gitlab.example.com/g/p/-/merge_requests/7). Levez le blocage, puis remettez `auto::ready`.",
+      "Branche `sprintsaver/42-tva` · [MR brouillon](https://gitlab.example.com/g/p/-/merge_requests/7). Levez le blocage, puis répondez `/saver retry` (ou remettez `auto::ready`).",
     );
-    expect(body).not.toContain("--accept-ci");
+    expect(body).not.toContain("skip ci");
     expectSigned(body);
   });
 
   it("omet MR et détails absents", () => {
     const body = blockedComment({ reason: "r", details: [], branch: "b", mentions: [] });
-    expect(body).toBe("**Bloqué** : r\n\nBranche `b`. Levez le blocage, puis remettez `auto::ready`.\n\n<sub>SprintSaver</sub>\n");
+    expect(body).toBe(
+      "**Bloqué** : r\n\nBranche `b`. Levez le blocage, puis répondez `/saver retry` (ou remettez `auto::ready`).\n\n<sub>SprintSaver</sub>\n",
+    );
   });
 
-  it("sortie de commande en bloc de code, puis jobs CI repliés, et --accept-ci pour un blocage CI", () => {
+  it("sortie de commande en bloc de code, puis jobs CI repliés, et skip ci pour un blocage CI", () => {
     const body = blockedComment({
       reason: "plafond d'itérations CI atteint (3)",
       details: ["Pipeline : https://gitlab.example.com/p/2"],
@@ -114,12 +116,13 @@ describe("blockedComment", () => {
       mentions: [],
       output: "ERROR: boom",
       jobs: [{ name: "test <unit>", webUrl: "https://gitlab.example.com/j/3", excerpt: "Tests: 1 failed" }],
-      acceptCiRef: "shop#42",
+      skipCi: true,
+      skipReview: true,
     });
     expect(body).toContain("- Pipeline : https://gitlab.example.com/p/2\n\n```text\nERROR: boom\n```");
     expect(body).toContain("<summary>Log du job test &lt;unit&gt; (extrait)</summary>");
     expect(body).toContain("```text\nTests: 1 failed\n```");
-    expect(body).toContain("Pour livrer sans CI verte : `sprintsaver run shop#42 --accept-ci`.");
+    expect(body).toContain("`/saver skip ci` livre sans CI verte, `/saver skip review` saute la review.");
   });
 });
 
@@ -130,7 +133,6 @@ describe("baseCiBrokenComment", () => {
       pipelineUrl: "https://gitlab.example.com/g/p/-/pipelines/99",
       branch: "sprintsaver/42-tva",
       mentions: ["@alice"],
-      acceptCiRef: "shop#42",
     });
     expect(body).toBe(
       [
@@ -138,8 +140,8 @@ describe("baseCiBrokenComment", () => {
         "",
         "**Bloqué : CI de `main` cassée**, indépendamment de ce ticket ([dernier pipeline](https://gitlab.example.com/g/p/-/pipelines/99)).",
         "",
-        "Branche `sprintsaver/42-tva`. Réparez la CI de `main`, puis remettez `auto::ready`.",
-        "Pour livrer sans CI verte : `sprintsaver run shop#42 --accept-ci`.",
+        "Branche `sprintsaver/42-tva`. Réparez la CI de `main`, puis répondez `/saver retry` (ou remettez `auto::ready`).",
+        "`/saver skip ci` livre sans CI verte.",
         "",
         "<sub>SprintSaver</sub>",
         "",
@@ -184,7 +186,7 @@ describe("deliveredComment", () => {
 
   it("sans critère testable ni manuel : le lien seul", () => {
     expect(deliveredComment({ mrUrl: "u", provenCount: 0, totalTestable: 0, untestable: [] })).toBe(
-      "**MR prête à relire** : u\n\n<sub>SprintSaver</sub>\n",
+      "**MR prête à relire** : u\n\nRetours de review : commentez la MR, puis `/saver fix`.\n\n<sub>SprintSaver</sub>\n",
     );
   });
 });

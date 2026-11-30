@@ -19,15 +19,18 @@ import {
   AgentRunError,
   ProjectCommandError,
   TICKET_PHASES,
+  type AgentRunRequest,
   type AgentRunResult,
   type AgentRunner,
   type AnalysisResult,
+  type CommandStore,
   type CriterionProof,
   type Finding,
   type GitLabApi,
   type GitOps,
   type Issue,
   type Job,
+  type MrThread,
   type PhaseSummary,
   type Pipeline,
   type PipelineOutcome,
@@ -37,18 +40,23 @@ import {
   type TicketPhase,
   type TicketState,
 } from "../contracts.js";
-import type { AgentPhase, Config, ProjectConfig, TicketType } from "../config/schema.js";
+import { OPUS, type AgentPhase, type Config, type ProjectConfig, type TicketType } from "../config/schema.js";
 import { paths, ticketKey, toolRoot } from "../config/paths.js";
 import { log } from "../log.js";
 import { checkBoxesByText, parseCheckboxes } from "../domain/checkboxes.js";
 import {
+  commandReply,
   baseCiBrokenComment,
   blockedComment,
   deliveredComment,
   needsInfoComment,
   type JobLogExcerpt,
   pickupComment,
+  reworkComment,
 } from "../domain/comments.js";
+import { statusNoteBody } from "../domain/status-note.js";
+import type { RetryPhase } from "../domain/commands.js";
+import { canSkipReview, inCiStage, retryTarget } from "./resume.js";
 import { renderMrDescription, type DataChange, type ScreenCapture } from "../domain/mr-description.js";
 import { codeSpan } from "../domain/markdown.js";
 import { CAPTURES_HEADING, launchRecipePatch } from "../domain/project-skill.js";
@@ -59,6 +67,7 @@ import {
   MrWriteupOutput,
   RetroOutput,
   ReviewOutput,
+  ReworkOutput,
   UiCapturesOutput,
   VerifyCriteriaOutput,
   WriteTestsOutput,
@@ -75,6 +84,8 @@ export interface TicketProcessorDeps {
   store: StateStore;
   recorder: RunRecorder;
   now?: () => Date;
+  /** Options demandées avant la prise en charge (`/saver plan`…), reprises à la création de l'état. */
+  commandStore?: CommandStore;
   /** Racine du dépôt SprintSaver (session de rétro, skills/projects). Défaut : toolRoot(). */
   skillsRepoRoot?: string;
 }
@@ -114,8 +125,10 @@ export type BlockCause =
       jobs?: JobLogExcerpt[];
       /** Extrait de la sortie d'une commande en échec (setup…), montré en bloc de code. */
       output?: string;
-      /** Blocage de la boucle CI : `run --accept-ci` peut livrer quand même. */
+      /** Blocage de la boucle CI : `skip ci` peut livrer quand même. */
       ci?: boolean;
+      /** Blocage de la boucle de review : `skip review` peut la sauter. */
+      review?: boolean;
     }
   | { kind: "needs-info"; reason: string; questions: string[] }
   | {
@@ -178,26 +191,49 @@ export function createTicketProcessor(deps: TicketProcessorDeps): TicketProcesso
     async process(project, iid, opts = {}) {
       const key = ticketKey(project.name, iid);
       const existing = await deps.store.load(key);
+      const req = existing?.resumeRequest;
+      const reworking = existing !== null && ((existing.phase === "finalized" && req?.kind === "fix") || (existing.phase === "blocked" && existing.rework !== undefined));
 
-      if (existing?.phase === "finalized") {
+      if (existing?.phase === "finalized" && !reworking) {
         await alreadyDelivered(deps, project, existing);
         return existing;
       }
 
-      if (opts.acceptCi) {
-        const inCi = existing?.phase === "pushed" || (existing?.phase === "blocked" && existing.blockedByCi === true);
-        if (!existing || !inCi) {
+      // Demande de reprise devenue impossible (l'état a changé depuis la commande) : abandonnée avec un
+      // commentaire, sinon elle serait reprise à chaque cycle sans jamais aboutir.
+      if (existing && req) {
+        const problem = unusableRequest(existing, req);
+        if (problem) {
+          const { resumeRequest: _dropped, ...kept } = existing;
+          await deps.store.save(kept);
+          await deps.gitlab
+            .comment(project.id, iid, commandReply(`La commande n'a pas pu s'appliquer : ${problem}.`))
+            .catch((err) => log.warn({ err, ticket: key }, `Commentaire de refus impossible (${errorMessage(err)})`));
+          log.warn({ ticket: key, request: req.kind }, `${key} : demande « ${req.kind} » abandonnée : ${problem}`);
+          return kept;
+        }
+      }
+
+      let acceptCi = opts.acceptCi === true;
+      if (acceptCi) {
+        if (!existing || !inCiStage(existing)) {
           throw new InvalidRunOption(
             `--accept-ci ne s'applique qu'à un ticket arrêté ou bloqué pendant la CI (${key} : ${existing ? existing.phase : "jamais traité"}).`,
           );
         }
+      } else if (req?.kind === "skip-ci" && existing) {
+        if (inCiStage(existing)) acceptCi = true;
+        else log.warn({ ticket: key, phase: existing.phase }, `${key} : « skip ci » ignoré, le ticket n'est plus à l'étape CI`);
       }
 
       const run = new TicketRun(deps, project, iid, opts.signal, opts.abortNow);
       await run.init();
-      run.acceptCi = opts.acceptCi === true;
+      run.acceptCi = acceptCi;
+      if (existing && reworking) {
+        return run.reworkDelivered(existing, req?.kind === "fix" ? req.guidance : undefined);
+      }
       let startPicking = false;
-      if (existing && opts.acceptCi) {
+      if (existing && acceptCi) {
         await run.takeTriggerLabel();
         await run.resumeAcceptingCi(existing);
       } else if (!existing) {
@@ -207,12 +243,28 @@ export function createTicketProcessor(deps: TicketProcessorDeps): TicketProcesso
         startPicking = true;
       } else if (existing.phase === "blocked") {
         await run.takeTriggerLabel();
-        await run.restoreLabelOnFailure(() => run.resumeBlocked(existing));
+        const retry = req?.kind === "retry" ? req : undefined;
+        await run.restoreLabelOnFailure(async () => {
+          if (req?.kind === "skip-review") await run.resumeSkippingReview(existing);
+          else if (retry?.from) await run.resumeFrom(existing, retry.from, retry.guidance);
+          else await run.resumeBlocked(existing, retry?.guidance);
+        });
         startPicking = true;
       } else {
-        run.adopt(existing);
-        // Crash juste après la création de l'état : le statut « en cours » n'a peut-être pas été posé.
-        startPicking = existing.phase === "picked";
+        // Reprise d'un ticket interrompu ou en pause : remettre le label ou `go` / `retry` vaut reprise.
+        const retry = req?.kind === "retry" ? req : undefined;
+        if (req?.kind === "skip-review") {
+          await run.resumeSkippingReview(existing);
+          startPicking = true;
+        } else if (retry?.from) {
+          await run.resumeFrom(existing, retry.from, retry.guidance);
+          startPicking = true;
+        } else {
+          run.adopt(existing);
+          await run.clearRequests(retry?.guidance);
+          // Crash juste après la création de l'état : le statut « en cours » n'a peut-être pas été posé.
+          startPicking = existing.phase === "picked";
+        }
         log.info({ ticket: key, phase: existing.phase }, `Reprise de ${key} après la phase « ${existing.phase} »`);
       }
       if (opts.manual) log.info({ ticket: key }, `Traitement manuel de ${key}`);
@@ -221,12 +273,30 @@ export function createTicketProcessor(deps: TicketProcessorDeps): TicketProcesso
   };
 }
 
+/** Raison pour laquelle la demande de reprise ne peut pas s'appliquer à l'état actuel, ou null. */
+function unusableRequest(state: TicketState, req: NonNullable<TicketState["resumeRequest"]>): string | null {
+  if (req.kind === "retry" && req.from) {
+    const target = retryTarget(req.from, state);
+    return target.ok ? null : target.reason;
+  }
+  if (req.kind === "skip-review" && !canSkipReview(state)) return "la review ne peut plus être sautée à ce stade";
+  if (req.kind === "fix" && (state.phase !== "finalized" || state.mrIid === undefined) && state.rework === undefined) {
+    return "le ticket n'est plus livré avec sa MR";
+  }
+  return null;
+}
+
 async function alreadyDelivered(deps: TicketProcessorDeps, project: ProjectConfig, state: TicketState): Promise<void> {
+  if (state.resumeRequest) {
+    // Demande périmée sur un ticket livré : retirée, pour ne pas être reprise à chaque cycle.
+    const { resumeRequest: _stale, ...kept } = state;
+    await deps.store.save(kept);
+  }
   log.info({ ticket: state.key, mr: state.mrUrl }, `${state.key} est déjà livré : rien à faire`);
   const body = [
     `Ce ticket a déjà été livré par SprintSaver${state.mrUrl ? ` : ${state.mrUrl}` : ""}.`,
     "",
-    `Pour le retraiter de zéro, supprimez la branche \`${state.branch}\` et le fichier d'état \`${paths.stateFile(state.key)}\`, puis remettez le label.`,
+    `Pour retoucher la MR : commentez-la puis \`/saver fix\`. Pour tout refaire de zéro : \`/saver restart confirm\` (branche et état supprimés).`,
   ].join("\n");
   try {
     await deps.gitlab.comment(project.id, state.iid, body);
@@ -338,6 +408,7 @@ class TicketRun {
 
   async createState(issue: Issue): Promise<void> {
     const now = this.now().toISOString();
+    const pending = await this.takePendingOptions();
     this.stateRef = {
       version: 1,
       key: this.key,
@@ -360,18 +431,47 @@ class TicketRun {
       activeMs: 0,
       // Un worktree laissé par un passage précédent (état supprimé) n'est pas réutilisé tel quel.
       recreateWorktree: true,
+      ...(pending ? { options: pending } : {}),
     };
     this.activeMark = this.now().getTime();
     log.info({ ticket: this.key, branch: this.state.branch }, `Prise en charge de ${this.key} : ${issue.title}`);
     await this.save();
+    if (pending) await this.clearPendingOptions();
+  }
+
+  /** Options demandées par commande avant la prise en charge (`/saver plan` sur un ticket en file). */
+  private async takePendingOptions(): Promise<TicketState["options"] | undefined> {
+    try {
+      return (await this.deps.commandStore?.load(this.key))?.pending;
+    } catch (err) {
+      log.warn({ err, ticket: this.key }, "Lecture des options en attente impossible");
+      return undefined;
+    }
+  }
+
+  private async clearPendingOptions(): Promise<void> {
+    const store = this.deps.commandStore;
+    if (!store) return;
+    try {
+      const { pending: _pending, ...rest } = await store.load(this.key);
+      await store.save(this.key, rest);
+    } catch (err) {
+      log.warn({ err, ticket: this.key }, "Effacement des options en attente impossible");
+    }
   }
 
   /**
    * Reprise d'un ticket bloqué (ADR § 6) : même branche, compteurs et durée à zéro, analyse refaite. Le
    * worktree conservé pour inspection est recréé depuis le remote (la branche poussée au blocage fait foi).
    */
-  async resumeBlocked(previous: TicketState): Promise<void> {
+  async resumeBlocked(previous: TicketState, guidance?: string): Promise<void> {
     const {
+      resumeRequest: _request,
+      pause: _pause,
+      blockedNeedsInfo: _needsInfo,
+      blockedAt: _blockedAt,
+      reviewSkipped: _skipped,
+      rework: _rework,
       blockedReason: _reason,
       phaseBeforeBlock: _before,
       reviewedSha: _sha,
@@ -399,6 +499,7 @@ class TicketRun {
       proofs: [],
       flakyJobs: [],
       ciRetriedShas: [],
+      ...withGuidance(previous.guidance, guidance),
     };
     this.activeMark = this.now().getTime();
     log.info(
@@ -414,21 +515,231 @@ class TicketRun {
    * le remote.
    */
   async resumeAcceptingCi(previous: TicketState): Promise<void> {
-    const { blockedReason: _reason, phaseBeforeBlock: _before, blockedByCi: _byCi, ...rest } = previous;
+    const { blockedReason: _reason, blockedAt: _blockedAt, phaseBeforeBlock: _before, blockedByCi: _byCi, resumeRequest: _request, pause: _pause, ...rest } = previous;
     this.stateRef = { ...rest, phase: "pushed" };
     this.activeMark = this.now().getTime();
     log.warn({ ticket: this.key }, `${this.key} : CI acceptée manuellement, livraison sans pipeline vert`);
     await this.save();
-    if (!existsSync(this.wt)) {
-      const { git } = this.deps;
-      await git.ensureReferenceClone(this.project);
-      await git.createOrReuseWorktree(this.project, this.state.branch, this.wt);
-      await git.prepareWorktree(this.project, this.wt, this.limits.commandTimeoutMin * 60_000);
-    }
+    await this.ensureWorktree();
+  }
+
+  /** Worktree du ticket, recréé depuis le remote s'il a été supprimé (livraison, nettoyage manuel). */
+  private async ensureWorktree(): Promise<void> {
+    if (existsSync(this.wt)) return;
+    const { git } = this.deps;
+    await git.ensureReferenceClone(this.project);
+    await git.createOrReuseWorktree(this.project, this.state.branch, this.wt);
+    await git.prepareWorktree(this.project, this.wt, this.limits.commandTimeoutMin * 60_000);
+    // Dossier local à l'outil, ignoré par git : sans lui, les fichiers temporaires des sessions seraient commités.
+    await mkdir(join(this.wt, IMAGES_SUBDIR), { recursive: true });
+    await writeFile(join(this.wt, ".sprintsaver", ".gitignore"), "*\n", "utf8");
+  }
+
+  /**
+   * `retry <phase>` : repart de cette phase, sur la branche et le worktree existants, compteurs et durée à zéro.
+   * Les résultats des phases suivantes (preuves, review, CI) sont à refaire.
+   */
+  async resumeFrom(previous: TicketState, from: RetryPhase, guidance?: string): Promise<void> {
+    const target = retryTarget(from, previous);
+    if (!target.ok) throw new InvalidRunOption(`${this.key} : ${target.reason}`);
+    const {
+      blockedReason: _reason,
+      phaseBeforeBlock: _before,
+      blockedByCi: _byCi,
+      blockedNeedsInfo: _needsInfo,
+      blockedAt: _blockedAt,
+      resumeRequest: _request,
+      pause: _pause,
+      reviewSkipped: _skipped,
+      ciAccepted: _accepted,
+      pendingRebaseReview: _rebase,
+      deliverySteps: _delivery,
+      ...rest
+    } = previous;
+    const toCi = from === "ci";
+    this.stateRef = {
+      ...rest,
+      phase: target.phase,
+      resumeCount: previous.resumeCount + 1,
+      counters: { testFix: 0, review: 0, ci: 0 },
+      startedAt: this.now().toISOString(),
+      activeMs: 0,
+      ciRetriedShas: [],
+      ciGreenSha: undefined,
+      ciNoRunnerPipelineUrl: undefined,
+      ...(toCi ? {} : { proofs: [], nits: [], reviewedSha: undefined, proofsStale: undefined, flakyJobs: [] }),
+      ...(from === "analyse" ? { pickupCommented: false } : {}),
+      ...(target.phase === "picked" ? { recreateWorktree: true } : {}),
+      ...withGuidance(previous.guidance, guidance),
+    };
+    this.activeMark = this.now().getTime();
+    log.info({ ticket: this.key, from, phase: target.phase }, `${this.key} : reprise depuis « ${from} »`);
+    await this.save();
+    if (target.phase !== "picked") await this.ensureWorktree();
+  }
+
+  /** `skip review` : le HEAD actuel est tenu pour relu, la boucle de review n'est pas rejouée. */
+  async resumeSkippingReview(previous: TicketState): Promise<void> {
+    if (!canSkipReview(previous)) throw new InvalidRunOption(`${this.key} : « skip review » ne s'applique qu'entre les tests verts et la livraison.`);
+    const { blockedReason: _reason, blockedAt: _blockedAt, phaseBeforeBlock: _before, blockedByCi: _byCi, blockedNeedsInfo: _needsInfo, resumeRequest: _request, pause: _pause, pendingRebaseReview: _rebase, ...rest } = previous;
+    const reached = previous.phase === "blocked" ? (previous.phaseBeforeBlock ?? "picked") : previous.phase;
+    this.stateRef = {
+      ...rest,
+      phase: TICKET_PHASES.indexOf(reached as (typeof TICKET_PHASES)[number]) < TICKET_PHASES.indexOf("reviewed") ? "reviewed" : reached,
+      counters: { ...previous.counters, review: 0 },
+      proofsStale: false,
+      reviewSkipped: true,
+    };
+    this.activeMark = this.now().getTime();
+    await this.ensureWorktree();
+    this.state.reviewedSha = await this.deps.git.headSha(this.wt);
+    log.warn({ ticket: this.key }, `${this.key} : review sautée sur demande`);
+    await this.save();
+  }
+
+  /** Reprise d'un ticket interrompu ou en pause : retire la demande et la pause, ajoute la consigne. */
+  async clearRequests(guidance?: string): Promise<void> {
+    const { resumeRequest: _request, pause: _pause, ...rest } = this.state;
+    const options = this.state.options && this.state.pause?.reason === "plan" ? { ...this.state.options, plan: false } : this.state.options;
+    this.stateRef = { ...rest, ...(options ? { options } : {}), ...withGuidance(this.state.guidance, guidance) };
+    this.activeMark = this.now().getTime();
+    await this.save();
   }
 
   adopt(state: TicketState): void {
     this.stateRef = state;
+  }
+
+  // -------------------------------------------------------------------------
+  // Retouches d'une MR livrée (`/saver fix`)
+  // -------------------------------------------------------------------------
+
+  /**
+   * Retouche une MR livrée (ADR, amendement 8) : les fils non résolus et la consigne passent par une session
+   * `rework`, puis tests, review du delta, push et CI comme pour le ticket. Chaque fil reçoit une réponse,
+   * ceux corrigés sont résolus. Un blocage garde la retouche (`state.rework`) : `retry` la reprend.
+   */
+  async reworkDelivered(previous: TicketState, guidance?: string): Promise<TicketState> {
+    const {
+      blockedReason: _reason,
+      phaseBeforeBlock: _before,
+      blockedByCi: _byCi,
+      blockedNeedsInfo: _needsInfo,
+      blockedAt: _blockedAt,
+      resumeRequest: _request,
+      pause: _pause,
+      ...rest
+    } = previous;
+    this.stateRef = {
+      ...rest,
+      phase: "finalized",
+      resumeCount: previous.resumeCount + 1,
+      counters: { testFix: 0, review: 0, ci: 0 },
+      startedAt: this.now().toISOString(),
+      activeMs: 0,
+      ciRetriedShas: [],
+      ciAccepted: undefined,
+      rework: { guidance: guidance ?? previous.rework?.guidance },
+    };
+    this.activeMark = this.now().getTime();
+    log.info({ ticket: this.key, mr: this.state.mrUrl }, `${this.key} : retouches de la MR demandées`);
+    await this.save();
+    try {
+      await this.executeRework();
+    } catch (err) {
+      await this.handleFailure(err);
+    }
+    return this.state;
+  }
+
+  private async executeRework(): Promise<void> {
+    const { git, gitlab } = this.deps;
+    const mrIid = this.state.mrIid;
+    if (mrIid === undefined) throw new Error("aucune MR enregistrée pour ce ticket");
+    this.checkDeadline();
+    await gitlab.setStatus(this.project, this.iid, "inProgress");
+    await this.ensureWorktree();
+    await this.refreshStatusNote();
+
+    const threads = await gitlab.listOpenMrThreads(this.project.id, mrIid);
+    const guidance = this.state.rework?.guidance;
+    const ticket = await this.ticketContext();
+    const res = await this.runAgent(
+      "rework",
+      ReworkOutput,
+      P.buildReworkPrompt({ ticket, analysis: this.analysis(), tests: this.state.tests, threads, guidance }),
+      (o) => [
+        `${o.threads.filter((t) => t.outcome === "fixed").length}/${threads.length} fil(s) corrigé(s)`,
+        shortFact(o.summary),
+      ],
+    );
+    this.adoptAdjustedTests(res.output.testsAdjusted);
+    await this.save();
+    await this.commit(`fix(review): retouches demandées sur la MR (#${this.iid})`);
+    await this.ensureLocalTestsGreen();
+    await this.reviewLoop("delta");
+    await this.ciLoop();
+
+    const outcomes = await this.answerThreads(mrIid, threads, res.output.threads);
+    await gitlab.commentMr(this.project.id, mrIid, reworkComment({ summary: res.output.summary, ...outcomes }));
+    await gitlab.setStatus(this.project, this.iid, "inReview");
+    if (existsSync(baseWorktreePath(this.wt))) await git.removeWorktree(this.project, baseWorktreePath(this.wt));
+    await git.removeWorktree(this.project, this.wt);
+    this.state.rework = undefined;
+    this.state.phase = "finalized";
+    await this.save();
+    await this.refreshStatusNote();
+    log.info({ ticket: this.key, mr: this.state.mrUrl }, `${this.key} : retouches de la MR livrées`);
+  }
+
+  /** Répond dans chaque fil et résout ceux corrigés ; une erreur sur un fil n'arrête pas les autres. */
+  private async answerThreads(
+    mrIid: number,
+    threads: MrThread[],
+    answers: ReworkOutput["threads"],
+  ): Promise<{ fixed: number; declined: number; questions: number }> {
+    const { gitlab } = this.deps;
+    const known = new Set(threads.map((t) => t.id));
+    const counts = { fixed: 0, declined: 0, questions: 0 };
+    for (const a of answers) {
+      if (!known.has(a.id)) continue;
+      try {
+        if (a.reply.trim() !== "") await gitlab.replyToMrThread(this.project.id, mrIid, a.id, a.reply.trim());
+        if (a.outcome === "fixed") {
+          await gitlab.resolveMrThread(this.project.id, mrIid, a.id);
+          counts.fixed += 1;
+        } else if (a.outcome === "declined") counts.declined += 1;
+        else counts.questions += 1;
+      } catch (err) {
+        log.warn({ err, ticket: this.key, thread: a.id }, `Réponse au fil ${a.id} impossible (${errorMessage(err)})`);
+      }
+    }
+    return counts;
+  }
+
+  // -------------------------------------------------------------------------
+  // Commentaire de statut
+  // -------------------------------------------------------------------------
+
+  /** Commentaire de statut du ticket, créé une fois puis mis à jour en place. Ne bloque jamais le traitement. */
+  private async refreshStatusNote(running?: TicketPhase): Promise<void> {
+    const { gitlab } = this.deps;
+    const body = statusNoteBody({ state: this.state, running, rework: this.state.rework !== undefined, limits: this.limits });
+    try {
+      const id = this.state.statusNoteId;
+      if (id !== undefined) {
+        try {
+          await gitlab.updateNote(this.project.id, this.iid, id, body);
+          return;
+        } catch (err) {
+          log.debug({ err, ticket: this.key }, "Mise à jour du commentaire de statut impossible : il est recréé");
+        }
+      }
+      this.state.statusNoteId = await gitlab.postNote(this.project.id, this.iid, body);
+      await this.save();
+    } catch (err) {
+      log.warn({ err, ticket: this.key }, `Commentaire de statut impossible (${errorMessage(err)})`);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -462,31 +773,47 @@ class TicketRun {
         }
         this.checkDeadline();
         log.info({ ticket: this.key, phase }, `${this.key} → ${phase}`);
+        await this.refreshStatusNote(phase);
         await steps[phase]();
         this.state.phase = phase;
         await this.save();
+        if (this.state.pause) {
+          log.info({ ticket: this.key, phase, reason: this.state.pause.reason }, `${this.key} en pause après « ${phase} »`);
+          await this.refreshStatusNote();
+          return this.state;
+        }
       }
       log.info({ ticket: this.key, mr: this.state.mrUrl }, `${this.key} livré : ${this.state.mrUrl ?? ""}`);
+      await this.refreshStatusNote();
     } catch (err) {
-      if (err instanceof AgentRunError && err.reason === "aborted") {
-        await this.abortRebaseQuietly();
-        log.warn({ ticket: this.key, phase: this.state.phase }, `Session ${err.phase} interrompue : ${this.key} reprendra après « ${this.state.phase} »`);
-        return this.state;
-      }
-      // Après une demande d'arrêt, une erreur technique vient très probablement du Ctrl+C reçu par une
-      // commande enfant : on conserve l'état pour reprise plutôt que de bloquer le ticket.
-      if (err instanceof StopRequested || (this.stopSignal?.aborted && !(err instanceof TicketBlocked))) {
-        await this.abortRebaseQuietly();
-        log.warn(
-          { ticket: this.key, phase: this.state.phase, err: errorMessage(err) },
-          `Arrêt demandé : ${this.key} reprendra après « ${this.state.phase} » (${errorMessage(err)})`,
-        );
-        return this.state;
-      }
-      await this.block(toBlockCause(err));
+      if ((await this.handleFailure(err)) === "stopped") return this.state;
     }
     await this.retro();
     return this.state;
+  }
+
+  /**
+   * Erreur d'une phase : arrêt demandé (état conservé, reprise plus tard) ou blocage du ticket.
+   * Renvoie `stopped` si le ticket n'est pas bloqué.
+   */
+  private async handleFailure(err: unknown): Promise<"stopped" | "blocked"> {
+    if (err instanceof AgentRunError && err.reason === "aborted") {
+      await this.abortRebaseQuietly();
+      log.warn({ ticket: this.key, phase: this.state.phase }, `Session ${err.phase} interrompue : ${this.key} reprendra après « ${this.state.phase} »`);
+      return "stopped";
+    }
+    // Après une demande d'arrêt, une erreur technique vient très probablement du Ctrl+C reçu par une
+    // commande enfant : on conserve l'état pour reprise plutôt que de bloquer le ticket.
+    if (err instanceof StopRequested || (this.stopSignal?.aborted && !(err instanceof TicketBlocked))) {
+      await this.abortRebaseQuietly();
+      log.warn(
+        { ticket: this.key, phase: this.state.phase, err: errorMessage(err) },
+        `Arrêt demandé : ${this.key} reprendra après « ${this.state.phase} » (${errorMessage(err)})`,
+      );
+      return "stopped";
+    }
+    await this.block(toBlockCause(err));
+    return "blocked";
   }
 
   private async save(): Promise<void> {
@@ -508,10 +835,11 @@ class TicketRun {
 
   private checkDeadline(): void {
     const activeMs = this.activeMs();
-    if (activeMs > this.limits.maxDurationMin * 60_000) {
+    const maxMin = this.state.options?.budgetMin ?? this.limits.maxDurationMin;
+    if (activeMs > maxMin * 60_000) {
       throw new TicketBlocked({
         kind: "generic",
-        reason: `durée maximale atteinte (${this.limits.maxDurationMin} min)`,
+        reason: `durée maximale atteinte (${maxMin} min)`,
         details: [`Dernière phase atteinte : ${this.state.phase}`, `Temps de traitement cumulé : ${Math.round(activeMs / 60_000)} min`],
       });
     }
@@ -623,11 +951,14 @@ class TicketRun {
       });
     }
 
+    const awaitingGo = this.state.options?.plan === true;
     if (!this.state.pickupCommented) {
-      await this.deps.gitlab.comment(this.project.id, this.iid, pickupComment(analysis, this.state.branch));
+      await this.deps.gitlab.comment(this.project.id, this.iid, pickupComment(analysis, this.state.branch, { awaitingGo }));
       this.state.pickupCommented = true;
       await this.save();
     }
+    // Mode plan : le plan est publié, la suite attend `/saver go` (execute s'arrête sur la pause).
+    if (awaitingGo) this.state.pause = { reason: "plan" };
   }
 
   private async stepTestsWritten(): Promise<void> {
@@ -844,6 +1175,7 @@ class TicketRun {
           kind: "generic",
           reason: `plafond d'itérations de review atteint (${this.limits.review})`,
           details: blocking.map((f) => shortFact(`${f.file ? `${f.file}${f.line !== undefined ? `:${f.line}` : ""} : ` : ""}${f.description}`, 300)),
+          review: true,
         });
       }
 
@@ -1418,19 +1750,24 @@ class TicketRun {
         }
       });
     }
+    // Avant le commentaire : toute réponse à celui-ci est postérieure (reprise sur réponse, amendement 8).
+    st.blockedAt = this.now().toISOString();
     await safe("statut bloqué", () => gitlab.setStatus(this.project, this.iid, "blocked"));
     await safe("commentaire de blocage", () => gitlab.comment(this.project.id, this.iid, this.blockComment(cause)));
-    if (st.mrIid !== undefined) {
+    // Retouche d'une MR livrée : sa description (captures comprises) reste telle qu'elle a été livrée.
+    if (st.mrIid !== undefined && !st.rework) {
       const mrIid = st.mrIid;
       await safe("mise à jour de la MR", () => gitlab.updateMr(this.project.id, mrIid, { description: this.mrDescription(true) }));
     }
 
     st.phaseBeforeBlock = st.phase;
     st.blockedByCi = isCiBlock(cause) || undefined;
+    st.blockedNeedsInfo = cause.kind === "needs-info" || undefined;
     // Avec l'extrait de sortie : affiché par `run`/`status` et lu par la rétro.
     st.blockedReason = cause.kind === "generic" && cause.output ? `${cause.reason}\n${cause.output}` : cause.reason;
     st.phase = "blocked";
     await this.save();
+    await this.refreshStatusNote();
   }
 
   private blockComment(cause: BlockCause): string {
@@ -1443,7 +1780,6 @@ class TicketRun {
       }
       case "base-ci":
         return baseCiBrokenComment({
-          acceptCiRef: this.ticketRef(),
           defaultBranch: this.project.defaultBranch,
           pipelineUrl: cause.pipelineUrl,
           branch: this.state.branch,
@@ -1458,7 +1794,8 @@ class TicketRun {
           details: cause.details,
           jobs: cause.jobs,
           output: cause.output,
-          acceptCiRef: cause.ci ? this.ticketRef() : undefined,
+          skipCi: cause.ci === true,
+          skipReview: cause.review === true,
           branch: this.state.branch,
           mrUrl: this.state.mrUrl,
           mentions: [me],
@@ -1579,6 +1916,7 @@ class TicketRun {
         linked,
         imagePaths,
         imagesFailed: this.state.imagesFailed,
+        guidance: this.state.guidance,
         repo: {
           branch: this.state.branch,
           defaultBranch: this.project.defaultBranch,
@@ -1722,6 +2060,7 @@ class TicketRun {
       flakyJobs: st.flakyJobs,
       ciNoRunnerPipelineUrl: st.ciNoRunnerPipelineUrl,
       ciAccepted: st.ciAccepted,
+      reviewSkipped: st.reviewSkipped,
       captures: showcase?.captures,
       capturesMissing: showcase?.capturesMissing,
       dataChanges: showcase?.dataChanges,
@@ -1750,6 +2089,13 @@ class TicketRun {
     }
   }
 
+  /** Réglages du ticket posés par commande (`opus`, `no-chrome`) ; absents sans option. */
+  private overrides(): AgentRunRequest<unknown>["overrides"] {
+    const o = this.state.options;
+    if (!o?.opus && !o?.noChrome) return undefined;
+    return { ...(o.opus ? { model: OPUS } : {}), ...(o.noChrome ? { chrome: false } : {}) };
+  }
+
   private async runAgent<T>(
     phase: AgentPhase,
     schema: z.ZodType<T>,
@@ -1774,6 +2120,7 @@ class TicketRun {
         typeSkills: opts.typeSkills,
         extraWritableRoots: opts.extraWritableRoots,
         abortSignal: this.abortNow,
+        overrides: this.overrides(),
       });
       await this.record({
         phase,
@@ -1873,6 +2220,14 @@ function findingFacts(findings: Finding[], mode: P.ReviewMode): string[] {
     `review ${mode} : ${blocking.length} bloquant(s), ${findings.length - blocking.length} nit(s)`,
     ...blocking.map((f) => shortFact(`[${f.category}] ${f.file ? `${f.file} : ` : ""}${f.description}`)),
   ];
+}
+
+const MAX_GUIDANCE = 5;
+
+/** Consignes de l'état, complétées de `added` (les plus récentes d'abord conservées si trop nombreuses). */
+function withGuidance(previous: string[] | undefined, added: string | undefined): { guidance?: string[] } {
+  if (!added) return previous ? { guidance: previous } : {};
+  return { guidance: [...(previous ?? []), added].slice(-MAX_GUIDANCE) };
 }
 
 function shellQuote(s: string): string {

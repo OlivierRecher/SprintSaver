@@ -7,7 +7,7 @@ export const SIGNATURE = "<sub>SprintSaver</sub>";
 
 const TYPE_LABELS: Record<string, string> = { bug: "bug", feature: "fonctionnalité" };
 
-export function pickupComment(analysis: AnalysisResult, branch: string): string {
+export function pickupComment(analysis: AnalysisResult, branch: string, opts: { awaitingGo?: boolean } = {}): string {
   const sorted = [...analysis.criteria].sort((a, b) => a.index - b.index);
   const testable = sorted.filter((c) => c.testable !== false);
   const untestable = sorted.filter((c) => c.testable === false);
@@ -44,6 +44,11 @@ export function pickupComment(analysis: AnalysisResult, branch: string): string 
       ),
     );
   }
+  if (opts.awaitingGo) {
+    blocks.push(
+      `**Plan à valider** : ${codeSpan("/saver go")} lance la suite (${codeSpan("/saver go <consigne>")} pour ajouter une précision), ${codeSpan("/saver retry analyse <consigne>")} pour refaire le plan.`,
+    );
+  }
   return finish(blocks);
 }
 
@@ -53,10 +58,16 @@ function collapsible(summary: string, lines: string[]): string {
 }
 
 /** Pied des commentaires de blocage : où est le travail et comment relancer. */
-function relaunchLine(input: { branch: string; mrUrl?: string; triggerLabel?: string; acceptCiRef?: string }, unblock: string): string {
+function relaunchLine(
+  input: { branch: string; mrUrl?: string; triggerLabel?: string; skipCi?: boolean; skipReview?: boolean },
+  unblock: string,
+): string {
   const where = [`Branche ${codeSpan(input.branch)}`, ...(input.mrUrl ? [`[MR brouillon](${input.mrUrl})`] : [])].join(" · ");
-  const lines = [`${where}. ${unblock}, puis remettez ${codeSpan(input.triggerLabel ?? DEFAULT_TRIGGER_LABEL)}.`];
-  if (input.acceptCiRef) lines.push(`Pour livrer sans CI verte : ${codeSpan(`sprintsaver run ${input.acceptCiRef} --accept-ci`)}.`);
+  const lines = [`${where}. ${unblock}, puis répondez ${codeSpan("/saver retry")} (ou remettez ${codeSpan(input.triggerLabel ?? DEFAULT_TRIGGER_LABEL)}).`];
+  const alternatives: string[] = [];
+  if (input.skipCi) alternatives.push(`${codeSpan("/saver skip ci")} livre sans CI verte`);
+  if (input.skipReview) alternatives.push(`${codeSpan("/saver skip review")} saute la review`);
+  if (alternatives.length > 0) lines.push(`${alternatives.join(", ")}.`);
   return lines.join("\n");
 }
 
@@ -67,9 +78,7 @@ export function needsInfoComment(questions: string[], mentions: string[], trigge
   blocks.push("**Précisions nécessaires** avant de traiter ce ticket :");
   const items = questions.map((q) => q.trim()).filter((q) => q !== "");
   if (items.length > 0) blocks.push(items.map((q, i) => listItem(`${i + 1}.`, q)).join("\n"));
-  blocks.push(
-    `Répondez en commentaire, puis remettez ${codeSpan(triggerLabel)}.`,
-  );
+  blocks.push(`Répondez en commentaire : l'analyse reprend dès votre réponse (ou remettez ${codeSpan(triggerLabel)}).`);
   return finish(blocks);
 }
 
@@ -111,8 +120,10 @@ export function blockedComment(input: {
   jobs?: JobLogExcerpt[];
   /** Extrait de la sortie d'une commande en échec. */
   output?: string;
-  /** Blocage pendant la CI : `<projet>#<iid>`, pour proposer `run --accept-ci`. */
-  acceptCiRef?: string;
+  /** Blocage pendant la CI : propose `/saver skip ci`. */
+  skipCi?: boolean;
+  /** Blocage de la boucle de review : propose `/saver skip review`. */
+  skipReview?: boolean;
   /** Label déclencheur (défaut `auto::ready`). */
   triggerLabel?: string;
 }): string {
@@ -142,8 +153,6 @@ export function baseCiBrokenComment(input: {
   sharedJobs?: string[];
   /** Jobs en échec sur la branche du ticket, avec un extrait de leur log. */
   jobs?: JobLogExcerpt[];
-  /** `<projet>#<iid>`, pour proposer `run --accept-ci`. */
-  acceptCiRef?: string;
   /** Label déclencheur (défaut `auto::ready`). */
   triggerLabel?: string;
 }): string {
@@ -158,7 +167,7 @@ export function baseCiBrokenComment(input: {
     blocks.push(`En échec ici comme sur ${codeSpan(input.defaultBranch)} : ${shared.map((name) => codeSpan(name)).join(", ")} (non relancés).`);
   }
   blocks.push(...jobExcerptBlocks(input.jobs));
-  blocks.push(relaunchLine(input, `Réparez la CI de ${codeSpan(input.defaultBranch)}`));
+  blocks.push(relaunchLine({ ...input, skipCi: true }, `Réparez la CI de ${codeSpan(input.defaultBranch)}`));
   return finish(blocks);
 }
 
@@ -167,9 +176,25 @@ export function deliveredComment(input: { mrUrl: string; provenCount: number; to
   const blocks = [input.totalTestable > 0 ? `${head} · ${input.provenCount}/${input.totalTestable} critères prouvés` : head];
   const untestable = input.untestable.map(oneLine).filter((u) => u !== "");
   if (untestable.length > 0) blocks.push(["À vérifier à la main :", ...untestable.map((u) => `- ${u}`)].join("\n"));
+  blocks.push(`Retours de review : commentez la MR, puis ${codeSpan("/saver fix")}.`);
   return finish(blocks);
 }
 
 function finish(blocks: string[]): string {
   return [...blocks, SIGNATURE].join("\n\n") + "\n";
+}
+
+/** Réponse d'une commande refusée ou sans effet. */
+export function commandReply(text: string): string {
+  return finish([text]);
+}
+
+/** Fin d'une retouche de MR (`fix`), postée sur la MR. */
+export function reworkComment(input: { summary: string; fixed: number; declined: number; questions: number }): string {
+  const counts = [
+    `${input.fixed} corrigé${input.fixed > 1 ? "s" : ""}`,
+    ...(input.declined > 0 ? [`${input.declined} contesté${input.declined > 1 ? "s" : ""}`] : []),
+    ...(input.questions > 0 ? [`${input.questions} question${input.questions > 1 ? "s" : ""}`] : []),
+  ];
+  return finish([`**Retouches poussées** · ${counts.join(" · ")}`, input.summary.trim()].filter((b) => b !== ""));
 }

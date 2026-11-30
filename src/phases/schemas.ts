@@ -71,6 +71,24 @@ export const FixOutput = z.object({
 });
 export type FixOutput = z.infer<typeof FixOutput>;
 
+/** Phase `rework` : retouches demandées sur une MR livrée (commande `/saver fix`). */
+export const ReworkOutput = z.object({
+  summary: z.string().describe("Ce qui a été retouché, en 2 ou 3 lignes"),
+  threads: z
+    .array(
+      z.object({
+        id: z.string().describe("Identifiant du fil, tel que fourni"),
+        outcome: z
+          .enum(["fixed", "declined", "question"])
+          .describe("fixed = corrigé ; declined = tu contestes avec une raison précise ; question = il manque une information"),
+        reply: z.string().describe("Réponse au relecteur dans le fil, en français, une ou deux phrases"),
+      }),
+    )
+    .describe("Une entrée par fil non résolu fourni, même identifiant. Vide s'il n'y en avait aucun."),
+  testsAdjusted: z.array(TestEntrySchema).describe("Tests ajoutés ou modifiés pendant cette phase (vide si aucun)"),
+});
+export type ReworkOutput = z.infer<typeof ReworkOutput>;
+
 export const ReviewOutput = z.object({
   findings: z.array(
     z.object({

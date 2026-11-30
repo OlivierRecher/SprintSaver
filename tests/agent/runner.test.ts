@@ -251,6 +251,22 @@ describe("createAgentRunner", () => {
     expect(q.calls[2]?.options?.extraArgs).toEqual({ "no-chrome": null });
   });
 
+  it("réglages du ticket (commandes opus et no-chrome) : prioritaires sur la config", async () => {
+    await mkdir(join(skillsRoot, "phases", "review"), { recursive: true });
+    await writeFile(join(skillsRoot, "phases", "review", "SKILL.md"), "Skill review.");
+    await mkdir(join(skillsRoot, "tools", "chrome"), { recursive: true });
+    await writeFile(join(skillsRoot, "tools", "chrome", "SKILL.md"), "Skill navigateur.");
+    await mkdir(join(skillsRoot, "phases", "mr-writeup"), { recursive: true });
+    await writeFile(join(skillsRoot, "phases", "mr-writeup", "SKILL.md"), "Skill mr.");
+    const q = fakeQuery([[success({ files: [], count: 0 })], [success({ files: [], count: 0 })]]);
+    const runner = createAgentRunner({ config: config(), gitlab, queryFn: q.fn, skillsRoot, claudeExecutable: CLAUDE });
+    const review = await runner.run(request({ phase: "review", overrides: { chrome: false } }));
+    expect(q.calls[0]?.options?.extraArgs).toEqual({ "no-chrome": null });
+    expect(review.skillsLoaded).toEqual(["phases/review"]);
+    await runner.run(request({ phase: "mr-writeup", overrides: { model: OPUS } }));
+    expect(q.calls[1]?.options?.model).toBe(OPUS);
+  });
+
   it("n'exporte pas ANTHROPIC_API_KEY dans l'env de la session", async () => {
     const q = fakeQuery([[success({ files: [], count: 0 })]]);
     const runner = createAgentRunner({ config: config(), gitlab, queryFn: q.fn, skillsRoot, claudeExecutable: CLAUDE });

@@ -4,13 +4,17 @@ import type {
   AgentRunRequest,
   AgentRunResult,
   AgentRunner,
+  CommandRecord,
   CommandResult,
+  CommandStore,
   GitLabApi,
   GitOps,
   Issue,
   Job,
   MrRef,
+  MrThread,
   Note,
+  NoteTarget,
   PhaseSummary,
   Pipeline,
   PipelineOutcome,
@@ -142,7 +146,7 @@ export class FakeGitLab implements GitLabApi {
     this.log.push("gitlab.getIssue");
     return { ...this.issue };
   }
-  async getIssueNotes(): Promise<Note[]> {
+  async getIssueNotes(_projectId?: number, _iid?: number): Promise<Note[]> {
     return this.notes;
   }
   async getLinkedIssues(): Promise<Issue[]> {
@@ -170,6 +174,53 @@ export class FakeGitLab implements GitLabApi {
   async comment(_id: number, _iid: number, body: string): Promise<void> {
     this.log.push("gitlab.comment");
     this.comments.push(body);
+  }
+  /** Commentaires de statut (postNote/updateNote), par id. */
+  statusNotes = new Map<number, string>();
+  async postNote(_id: number, _iid: number, body: string): Promise<number> {
+    this.log.push("gitlab.postNote");
+    const id = 9000 + this.statusNotes.size;
+    this.statusNotes.set(id, body);
+    return id;
+  }
+  async updateNote(_id: number, _iid: number, noteId: number, body: string): Promise<void> {
+    this.log.push("gitlab.updateNote");
+    this.statusNotes.set(noteId, body);
+  }
+  mrNotes: Note[] = [];
+  mrComments: string[] = [];
+  async getMrNotes(): Promise<Note[]> {
+    return this.mrNotes;
+  }
+  async commentMr(_id: number, _mrIid: number, body: string): Promise<void> {
+    this.log.push("gitlab.commentMr");
+    this.mrComments.push(body);
+  }
+  reactions: { target: NoteTarget; noteId: number; emoji: string }[] = [];
+  reactionError: Error | null = null;
+  async reactToNote(target: NoteTarget, noteId: number, emoji: string): Promise<void> {
+    if (this.reactionError) throw this.reactionError;
+    this.reactions.push({ target, noteId, emoji });
+  }
+  /** Fils non résolus de la MR ; `resolvedThreads` et `threadReplies` consignent les écritures. */
+  threads: MrThread[] = [];
+  resolvedThreads: string[] = [];
+  threadReplies: { id: string; body: string }[] = [];
+  async listOpenMrThreads(): Promise<MrThread[]> {
+    return this.threads.filter((t) => !this.resolvedThreads.includes(t.id));
+  }
+  async replyToMrThread(_id: number, _mrIid: number, threadId: string, body: string): Promise<void> {
+    this.log.push("gitlab.replyToMrThread");
+    this.threadReplies.push({ id: threadId, body });
+  }
+  async resolveMrThread(_id: number, _mrIid: number, threadId: string): Promise<void> {
+    this.log.push("gitlab.resolveMrThread");
+    this.resolvedThreads.push(threadId);
+  }
+  deletedBranches: string[] = [];
+  async deleteBranch(_id: number, branch: string): Promise<void> {
+    this.log.push("gitlab.deleteBranch");
+    this.deletedBranches.push(branch);
   }
   async setStatus(_p: ProjectConfig, _iid: number, role: string): Promise<void> {
     this.log.push(`gitlab.setStatus:${role}`);
@@ -477,6 +528,12 @@ export class FakeAgent implements AgentRunner {
             .filter((b) => !b.text.includes("joli"))
             .map((b) => ({ index: b.index, proven: true, tests: ["t"], reason: "asserte" })),
         };
+      case "rework":
+        return {
+          summary: "retouché",
+          threads: this.gitlab.threads.map((t) => ({ id: t.id, outcome: "fixed", reply: "corrigé" })),
+          testsAdjusted: [],
+        };
       case "mr-writeup":
         return { title: "Total du panier", summary: "Ajoute le total arrondi.", changeKinds: [], uiScreens: [], dataChanges: [] };
       case "ui-captures":
@@ -505,6 +562,19 @@ export class MemoryStore implements StateStore {
   }
   async remove(key: string) {
     this.states.delete(key);
+  }
+}
+
+export class MemoryCommandStore implements CommandStore {
+  readonly records = new Map<string, CommandRecord>();
+  async load(key: string) {
+    return structuredClone(this.records.get(key) ?? {});
+  }
+  async save(key: string, record: CommandRecord) {
+    this.records.set(key, structuredClone(record));
+  }
+  async all() {
+    return Object.fromEntries([...this.records].map(([k, v]) => [k, structuredClone(v)]));
   }
 }
 

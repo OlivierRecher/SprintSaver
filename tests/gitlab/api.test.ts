@@ -79,6 +79,110 @@ describe("client REST", () => {
   });
 });
 
+describe("commandes /saver : commentaires, réactions et fils de MR", () => {
+  const rawNote = (id: number, body: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    body,
+    system: false,
+    author: { username: "bob" },
+    created_at: `2026-11-24T10:0${id}:00Z`,
+    ...extra,
+  });
+
+  it("postNote renvoie l'id du commentaire, updateNote le modifie en place", async () => {
+    const { api, calls } = setup([
+      { method: "POST", path: "/projects/42/issues/1/notes", respond: { json: { id: 77 } } },
+      { method: "PUT", path: "/projects/42/issues/1/notes/77", respond: { json: { id: 77 } } },
+    ]);
+    expect(await api.postNote(42, 1, "statut")).toBe(77);
+    await api.updateNote(42, 1, 77, "statut 2");
+    expect(calls.map((c) => [c.method, c.path, (c.body as { body: string }).body])).toEqual([
+      ["POST", "/projects/42/issues/1/notes", "statut"],
+      ["PUT", "/projects/42/issues/1/notes/77", "statut 2"],
+    ]);
+  });
+
+  it("getMrNotes : notes humaines seulement, dans l'ordre chronologique ; commentMr poste sur la MR", async () => {
+    const { api, calls } = setup([
+      {
+        path: "/projects/42/merge_requests/5/notes",
+        respond: { json: [rawNote(3, "/saver fix"), rawNote(1, "salut"), rawNote(2, "assigné", { system: true })] },
+      },
+      { method: "POST", path: "/projects/42/merge_requests/5/notes", respond: { json: {} } },
+    ]);
+    expect((await api.getMrNotes(42, 5)).map((n) => [n.id, n.authorUsername, n.body])).toEqual([
+      [1, "bob", "salut"],
+      [3, "bob", "/saver fix"],
+    ]);
+    await api.commentMr(42, 5, "ok");
+    expect(calls.at(-1)).toMatchObject({ method: "POST", path: "/projects/42/merge_requests/5/notes", body: { body: "ok" } });
+  });
+
+  it("reactToNote : emoji sur le ticket ou la MR ; déjà posé = sans erreur, autre erreur = levée", async () => {
+    const { api, calls } = setup([
+      { method: "POST", path: "/projects/42/issues/1/notes/9/award_emoji", respond: { json: {} } },
+      { method: "POST", path: "/projects/42/merge_requests/5/notes/9/award_emoji", respond: { status: 404, text: "Award Emoji Name has already been taken" } },
+      { method: "POST", path: "/projects/42/issues/2/notes/9/award_emoji", respond: { status: 403, text: "no" } },
+    ]);
+    await api.reactToNote({ kind: "issue", projectId: 42, iid: 1 }, 9, "white_check_mark");
+    expect(calls[0]).toMatchObject({ body: { name: "white_check_mark" } });
+    await api.reactToNote({ kind: "mr", projectId: 42, iid: 5 }, 9, "x");
+    await expect(api.reactToNote({ kind: "issue", projectId: 42, iid: 2 }, 9, "x")).rejects.toThrow(/HTTP 403/);
+  });
+
+  it("listOpenMrThreads : fils résolvables non résolus, avec fichier et ligne ; ni notes isolées, ni fils résolus, ni système", async () => {
+    const { api } = setup([
+      {
+        path: "/projects/42/merge_requests/5/discussions",
+        respond: {
+          json: [
+            {
+              id: "d-open",
+              individual_note: false,
+              notes: [
+                rawNote(1, "renomme x", { resolvable: true, resolved: false, position: { new_path: "src/a.ts", new_line: 12, old_path: "src/a.ts", old_line: null } }),
+                rawNote(2, "d'accord", { resolvable: true, resolved: false }),
+              ],
+            },
+            { id: "d-general", individual_note: false, notes: [rawNote(3, "global", { resolvable: true, resolved: false })] },
+            { id: "d-done", individual_note: false, notes: [rawNote(4, "fait", { resolvable: true, resolved: true })] },
+            { id: "d-single", individual_note: true, notes: [rawNote(5, "commentaire simple", { resolvable: false })] },
+            { id: "d-system", individual_note: false, notes: [rawNote(6, "a poussé", { system: true, resolvable: false })] },
+          ],
+        },
+      },
+    ]);
+    const threads = await api.listOpenMrThreads(42, 5);
+    expect(threads.map((t) => t.id)).toEqual(["d-open", "d-general"]);
+    expect(threads[0]).toMatchObject({ file: "src/a.ts", line: 12 });
+    expect(threads[0]!.notes.map((n) => n.body)).toEqual(["renomme x", "d'accord"]);
+    expect(threads[1]!.file).toBeUndefined();
+  });
+
+  it("replyToMrThread et resolveMrThread", async () => {
+    const { api, calls } = setup([
+      { method: "POST", path: "/projects/42/merge_requests/5/discussions/d1/notes", respond: { json: {} } },
+      { method: "PUT", path: "/projects/42/merge_requests/5/discussions/d1", respond: { json: {} } },
+    ]);
+    await api.replyToMrThread(42, 5, "d1", "corrigé");
+    await api.resolveMrThread(42, 5, "d1");
+    expect(calls[0]).toMatchObject({ body: { body: "corrigé" } });
+    expect(calls[1]).toMatchObject({ body: { resolved: true } });
+  });
+
+  it("deleteBranch encode le nom de la branche ; une branche absente n'est pas une erreur", async () => {
+    const { api, calls } = setup([
+      { method: "DELETE", path: "/projects/42/repository/branches/sprintsaver%2F12-total", respond: { status: 204 } },
+      { method: "DELETE", path: "/projects/42/repository/branches/absente", respond: { status: 404, text: "Branch Not Found" } },
+      { method: "DELETE", path: "/projects/42/repository/branches/protegee", respond: { status: 403, text: "protected" } },
+    ]);
+    await api.deleteBranch(42, "sprintsaver/12-total");
+    await api.deleteBranch(42, "absente");
+    await expect(api.deleteBranch(42, "protegee")).rejects.toThrow(/HTTP 403/);
+    expect(calls[0]!.method).toBe("DELETE");
+  });
+});
+
 describe("tickets", () => {
   it("listQueuedIssues trie FIFO sur la date du dernier ajout du label, tous projets confondus", async () => {
     const p1 = project();

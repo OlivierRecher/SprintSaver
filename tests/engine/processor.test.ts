@@ -11,6 +11,7 @@ import {
   FakeAgent,
   FakeGit,
   FakeGitLab,
+  MemoryCommandStore,
   MemoryRecorder,
   MemoryStore,
   basePipeline,
@@ -48,7 +49,7 @@ interface Harness {
   run: (opts?: { manual?: boolean; acceptCi?: boolean }) => Promise<TicketState>;
 }
 
-function harness(opts: { config?: Partial<Config>; project?: Partial<ProjectConfig> } = {}): Harness {
+function harness(opts: { config?: Partial<Config>; project?: Partial<ProjectConfig>; commandStore?: MemoryCommandStore } = {}): Harness {
   const log = new CallLog();
   const gitlab = new FakeGitLab(log);
   const git = new FakeGit(log);
@@ -59,7 +60,17 @@ function harness(opts: { config?: Partial<Config>; project?: Partial<ProjectConf
   const config = makeConfig(opts.config, project);
   const clock = { now: new Date("2026-11-23T10:00:00Z") };
   const skillsRepoRoot = join(home, "tool");
-  const processor = createTicketProcessor({ config, gitlab, git, agent, store, recorder, now: () => clock.now, skillsRepoRoot });
+  const processor = createTicketProcessor({
+    config,
+    gitlab,
+    git,
+    agent,
+    store,
+    recorder,
+    now: () => clock.now,
+    skillsRepoRoot,
+    commandStore: opts.commandStore,
+  });
   return {
     log,
     gitlab,
@@ -409,7 +420,7 @@ describe("CI", () => {
     expect(h.agent.phases()).not.toContain("ci-fix");
     const comment = h.gitlab.comments.at(-1)!;
     expect(comment).toContain("En échec ici comme sur `main` : `db` (non relancés).");
-    expect(comment).toContain("`sprintsaver run demo#12 --accept-ci`");
+    expect(comment).toContain("`/saver skip ci`");
     expect(comment).toContain('ERROR: relation "events" does not exist');
     expect(comment).toContain("https://gitlab.example.com/j/42"); // les autres jobs en échec du ticket aussi
   });
@@ -489,7 +500,8 @@ describe("reprise", () => {
     const state = await h.run();
     expect(state.phase).toBe("finalized");
     expect(h.agent.phases()).toEqual(["review", "verify-criteria", "mr-writeup", "retro"]);
-    expect(h.log.entries[0]).toBe("git.run:npm test"); // rien d'autre avant les tests
+    // rien d'autre avant les tests (hors mise à jour du commentaire de statut)
+    expect(h.log.entries.filter((e) => e !== "gitlab.updateNote")[0]).toBe("git.run:npm test");
     expect(h.log.count("gitlab.removeLabel")).toBe(0);
     expect(h.log.count("gitlab.setStatus:inProgress")).toBe(0);
     before(h, "git.run:npm test", "agent.review");
@@ -1475,5 +1487,348 @@ describe("avant / après dans la MR (ADR, amendement 3)", () => {
     expect(st.phase).toBe("ci_green");
     expect(h.log.count("gitlab.markMrReady")).toBe(0);
     expect(h.git.removed).toContain(`${paths.worktree(KEY)}.avant`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Commandes `/saver` (ADR, amendement 8)
+// ---------------------------------------------------------------------------
+
+describe("commentaire de statut", () => {
+  it("créé une fois, puis mis à jour en place à chaque phase, sans polluer les commentaires", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    const state = await h.run();
+    expect(h.log.count("gitlab.postNote")).toBe(1);
+    expect(h.log.count("gitlab.updateNote")).toBeGreaterThan(5);
+    expect(state.statusNoteId).toBe(9000);
+    expect(h.gitlab.statusNotes.get(9000)).toContain("✅ MR prête à relire");
+    expect(h.gitlab.comments).toHaveLength(2); // prise en charge, livraison
+  });
+
+  it("note supprimée : recréée au lieu de faire échouer le ticket", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    h.gitlab.updateNote = async () => {
+      throw new Error("404");
+    };
+    const state = await h.run();
+    expect(state.phase).toBe("finalized");
+    expect(h.log.count("gitlab.postNote")).toBeGreaterThan(1);
+  });
+
+  it("GitLab en échec sur le statut : le traitement continue", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    h.gitlab.postNote = async () => {
+      throw new Error("500");
+    };
+    expect((await h.run()).phase).toBe("finalized");
+  });
+});
+
+describe("mode plan : pause après l'analyse, puis go", () => {
+  it("l'option demandée avant la prise en charge est reprise, le plan est publié et le ticket attend", async () => {
+    const commandStore = new MemoryCommandStore();
+    await commandStore.save(KEY, { cursor: 4, pending: { plan: true, opus: true } });
+    const h = harness({ commandStore });
+    const state = await h.run();
+    expect(state.phase).toBe("analysed");
+    expect(state.pause).toEqual({ reason: "plan" });
+    expect(state.options).toEqual({ plan: true, opus: true });
+    expect(h.agent.phases()).toEqual(["analyse"]);
+    expect(h.gitlab.comments).toHaveLength(1);
+    expect(h.gitlab.comments[0]).toContain("**Plan à valider**");
+    expect(h.gitlab.statusNotes.get(9000)).toContain("⏸ plan à valider");
+    expect(await commandStore.load(KEY)).toEqual({ cursor: 4 }); // options consommées, curseur gardé
+  });
+
+  it("après go, la suite se déroule sans refaire l'analyse ni se remettre en pause", async () => {
+    const commandStore = new MemoryCommandStore();
+    await commandStore.save(KEY, { pending: { plan: true } });
+    const h = harness({ commandStore, config: { retro: { enabled: false } } });
+    const paused = await h.run();
+    const { pause: _pause, ...rest } = paused;
+    await h.store.save({ ...rest, options: { plan: false }, guidance: ["garde l'API"] });
+    const state = await h.run();
+    expect(state.phase).toBe("finalized");
+    expect(h.agent.phases().filter((p) => p === "analyse")).toHaveLength(1);
+    expect(h.agent.requests.find((r) => r.phase === "write-tests")!.context).toContain("Consignes de l'utilisateur");
+    expect(h.agent.requests.find((r) => r.phase === "write-tests")!.context).toContain("garde l'API");
+  });
+
+  it("remettre le label sur un ticket en pause vaut go", async () => {
+    const commandStore = new MemoryCommandStore();
+    await commandStore.save(KEY, { pending: { plan: true } });
+    const h = harness({ commandStore, config: { retro: { enabled: false } } });
+    await h.run();
+    expect((await h.run()).phase).toBe("finalized");
+  });
+});
+
+describe("options du ticket : opus, no-chrome, budget", () => {
+  it("opus et no-chrome sont transmis à chaque session ; sans option, rien", async () => {
+    const saved = await stateAt("implemented");
+    const h = harness({ config: { retro: { enabled: false } } });
+    await h.store.save({ ...saved, options: { opus: true, noChrome: true } });
+    await h.run();
+    expect(h.agent.requests.length).toBeGreaterThan(0);
+    for (const r of h.agent.requests) expect(r.overrides).toEqual({ model: "claude-opus-5-5", chrome: false });
+
+    const plain = harness({ config: { retro: { enabled: false } } });
+    await plain.run();
+    for (const r of plain.agent.requests) expect(r.overrides).toBeUndefined();
+  });
+
+  it("budget : remplace la durée maximale de la config pour ce ticket", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    const saved = await stateAt("analysed");
+    await h.store.save({ ...saved, options: { budgetMin: 30 } });
+    h.agent.on("write-tests", () => {
+      h.clock.now = new Date(h.clock.now.getTime() + 45 * 60_000);
+      return { tests: [], redEvidence: "", notes: "" };
+    });
+    const state = await h.run();
+    expect(state.phase).toBe("blocked");
+    expect(state.blockedReason).toBe("durée maximale atteinte (30 min)");
+  });
+});
+
+describe("reprise par commande : retry <phase>, consigne, skip review", () => {
+  async function blockedAt(h: Harness, phaseBeforeBlock: TicketState["phase"], over: Partial<TicketState> = {}): Promise<TicketState> {
+    const saved = await stateAt("blocked");
+    const state: TicketState = {
+      ...saved,
+      phaseBeforeBlock,
+      blockedReason: "plafond d'itérations de review atteint (3)",
+      counters: { testFix: 2, review: 3, ci: 1 },
+      mrIid: undefined,
+      ...over,
+    };
+    await h.store.save(state);
+    mkdirSync(state.worktreePath, { recursive: true });
+    return state;
+  }
+
+  it("retry review : repart de la review, sans refaire analyse, tests ni code, compteurs remis à zéro", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    await blockedAt(h, "tests_green", { resumeRequest: { kind: "retry", from: "review", guidance: "vérifie aussi les négatifs" } });
+    const state = await h.run();
+    expect(state.phase).toBe("finalized");
+    expect(h.agent.phases()).toEqual(["review", "verify-criteria", "mr-writeup"]);
+    expect(state.resumeRequest).toBeUndefined();
+    expect(state.resumeCount).toBe(1);
+    expect(state.counters.review).toBe(0);
+    expect(state.guidance).toEqual(["vérifie aussi les négatifs"]);
+    expect(h.agent.requests[0]!.context).toContain("vérifie aussi les négatifs");
+    expect(h.log.count("gitlab.setStatus:inProgress")).toBe(1);
+    expect(h.log.count("git.createOrReuseWorktree")).toBe(0); // le worktree conservé est réutilisé
+  });
+
+  it("retry code : réécrit le code sans refaire les tests", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    await blockedAt(h, "tests_green", { resumeRequest: { kind: "retry", from: "code" } });
+    await h.run();
+    expect(h.agent.phases().slice(0, 2)).toEqual(["implement", "review"]);
+    expect(h.agent.phases()).not.toContain("write-tests");
+    expect(h.agent.phases()).not.toContain("analyse");
+  });
+
+  it("retry analyse : refait l'analyse et republie le plan, sur le worktree existant", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    await blockedAt(h, "tests_green", { resumeRequest: { kind: "retry", from: "analyse" } });
+    await h.run();
+    expect(h.agent.phases().slice(0, 3)).toEqual(["analyse", "write-tests", "implement"]);
+    expect(h.gitlab.comments.some((c) => c.includes("Pris en charge"))).toBe(true);
+    expect(h.log.count("git.removeWorktree")).toBe(1); // seulement la livraison
+  });
+
+  it("retry depuis une phase devenue hors de portée : demande abandonnée avec un commentaire, ticket inchangé", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    await blockedAt(h, "analysed", { resumeRequest: { kind: "retry", from: "ci" } });
+    const state = await h.run();
+    expect(state.phase).toBe("blocked");
+    expect(state.resumeRequest).toBeUndefined();
+    expect((await h.store.load(KEY))!.resumeRequest).toBeUndefined();
+    expect(h.gitlab.comments.at(-1)).toContain("n'a pas encore atteint la fin de la review");
+    expect(h.agent.phases()).toEqual(["analyse", "write-tests", "implement", "review", "verify-criteria", "mr-writeup"].slice(0, h.agent.phases().length));
+    expect(h.log.count("gitlab.removeLabel")).toBe(0); // aucun va-et-vient de label pour une demande abandonnée
+  });
+
+  it("une demande de reprise périmée sur un ticket livré est retirée sans commentaire « déjà livré » répété", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    const delivered = await h.run();
+    await h.store.save({ ...delivered, resumeRequest: { kind: "retry" } });
+    await h.run();
+    expect((await h.store.load(KEY))!.resumeRequest).toBeUndefined();
+    expect(h.gitlab.comments.filter((c) => c.includes("déjà été livré"))).toHaveLength(1);
+    await h.run();
+    expect(h.gitlab.comments.filter((c) => c.includes("déjà été livré"))).toHaveLength(2); // un par remise du label, comme avant
+  });
+
+  it("retry seul sur un ticket bloqué : comme la remise du label, avec la consigne", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    await blockedAt(h, "tests_green", { resumeRequest: { kind: "retry", guidance: "arrondis à l'entier" } });
+    const state = await h.run();
+    expect(state.phase).toBe("finalized");
+    expect(h.agent.phases()[0]).toBe("analyse");
+    expect(h.agent.requests[0]!.context).toContain("arrondis à l'entier");
+  });
+
+  it("skip review : le HEAD est tenu pour relu, la livraison continue et la MR le signale", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    await blockedAt(h, "tests_green", { resumeRequest: { kind: "skip-review" } });
+    const state = await h.run();
+    expect(state.phase).toBe("finalized");
+    expect(state.reviewSkipped).toBe(true);
+    expect(h.agent.phases()).toEqual(["mr-writeup"]);
+    const description = h.gitlab.mrUpdates.map((u) => u.patch.description).filter(Boolean).at(-1)!;
+    expect(description).toContain("**Review sautée**");
+  });
+
+  it("skip ci par commande : même effet que run --accept-ci", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    h.gitlab.pipelineOutcomes = [ciFailed([job("db", 41)])];
+    h.gitlab.base = basePipeline("failed");
+    h.gitlab.baseFailedJobs = [job("db", 900)];
+    const blocked = await h.run();
+    expect(blocked.blockedByCi).toBe(true);
+    await h.store.save({ ...blocked, resumeRequest: { kind: "skip-ci" } });
+    const waits = h.log.count("gitlab.waitForPipeline");
+    const state = await h.run();
+    expect(state.phase).toBe("finalized");
+    expect(state.ciAccepted).toBe(true);
+    expect(state.resumeRequest).toBeUndefined();
+    expect(h.log.count("gitlab.waitForPipeline")).toBe(waits);
+  });
+
+  it("skip ci devenu sans objet (le ticket n'est plus à la CI) : ignoré, la reprise suit son cours", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    await blockedAt(h, "tests_green", { resumeRequest: { kind: "skip-ci" } });
+    const state = await h.run();
+    expect(state.phase).toBe("finalized");
+    expect(state.ciAccepted).toBeUndefined();
+  });
+
+  it("ticket interrompu : retry <phase> repart de cette phase", async () => {
+    const saved = await stateAt("implemented");
+    const h = harness({ config: { retro: { enabled: false } } });
+    mkdirSync(saved.worktreePath, { recursive: true });
+    await h.store.save({ ...saved, resumeRequest: { kind: "retry", from: "tests" } });
+    await h.run();
+    expect(h.agent.phases().slice(0, 2)).toEqual(["write-tests", "implement"]);
+  });
+});
+
+describe("blocage : commande proposée et réponse attendue", () => {
+  it("un blocage faute d'information attend la réponse de l'auteur ; un autre blocage non", async () => {
+    const h = harness();
+    h.gitlab.issue = { ...h.gitlab.issue, description: "pas de cases" };
+    const state = await h.run();
+    expect(state.phase).toBe("blocked");
+    expect(state.blockedNeedsInfo).toBe(true);
+    expect(state.blockedAt).toBeDefined();
+    expect(h.gitlab.comments.at(-1)).toContain("l'analyse reprend dès votre réponse");
+
+    // La réponse relance l'analyse : le blocage précédent est oublié.
+    h.gitlab.issue = { ...h.gitlab.issue, description: "- [ ] le total s'affiche" };
+    await h.store.save({ ...state, resumeRequest: { kind: "retry" } });
+    const resumed = await h.run();
+    expect(resumed.blockedNeedsInfo).toBeUndefined();
+    expect(resumed.blockedAt).toBeUndefined();
+
+    const other = harness({ config: { retro: { enabled: false } } });
+    other.git.prepareWorktree = async () => {
+      throw new Error("setup KO");
+    };
+    const blocked = await other.run();
+    expect(blocked.blockedNeedsInfo).toBeUndefined();
+    expect(other.gitlab.comments.at(-1)).toContain("`/saver retry`");
+  });
+});
+
+describe("retouches d'une MR livrée (`/saver fix`)", () => {
+  async function delivered(h: Harness): Promise<TicketState> {
+    const state = await h.run();
+    expect(state.phase).toBe("finalized");
+    h.gitlab.comments.length = 0;
+    return state;
+  }
+
+  it("corrige les fils non résolus, répond dans chacun, résout ceux corrigés et commente la MR", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    const state = await delivered(h);
+    h.gitlab.threads = [
+      { id: "d1", notes: [{ id: 1, authorUsername: "bob", body: "renomme `x`", createdAt: "2026-11-24T10:00:00Z" }], file: "src/cart.ts", line: 3 },
+      { id: "d2", notes: [{ id: 2, authorUsername: "bob", body: "pourquoi ce choix ?", createdAt: "2026-11-24T10:00:00Z" }] },
+    ];
+    h.agent.on("rework", () => ({
+      summary: "variable renommée",
+      threads: [
+        { id: "d1", outcome: "fixed", reply: "Renommé en `total`." },
+        { id: "d2", outcome: "declined", reply: "Voulu par le critère 2." },
+        { id: "inconnu", outcome: "fixed", reply: "ignoré" },
+      ],
+      testsAdjusted: [],
+    }));
+    const wtPrepares = h.log.count("git.prepareWorktree");
+    await h.store.save({ ...state, resumeRequest: { kind: "fix", guidance: "garde le nom public" } });
+    const after = await h.run();
+
+    expect(after.phase).toBe("finalized");
+    expect(after.rework).toBeUndefined();
+    expect(after.resumeRequest).toBeUndefined();
+    expect(h.log.count("git.prepareWorktree")).toBe(wtPrepares + 1); // worktree recréé (supprimé à la livraison)
+    expect(h.git.commits.at(-1)).toBe("fix(review): retouches demandées sur la MR (#12)");
+    const rework = h.agent.requests.find((r) => r.phase === "rework")!;
+    expect(rework.prompt).toContain("Fil `d1` — src/cart.ts:3");
+    expect(rework.prompt).toContain("@bob : renomme `x`");
+    expect(rework.prompt).toContain("garde le nom public");
+    expect(h.log.entries.slice(h.log.indexOf("agent.rework")).some((e) => e.startsWith("git.push"))).toBe(true);
+    expect(h.gitlab.threadReplies).toEqual([
+      { id: "d1", body: "Renommé en `total`." },
+      { id: "d2", body: "Voulu par le critère 2." },
+    ]);
+    expect(h.gitlab.resolvedThreads).toEqual(["d1"]);
+    expect(h.gitlab.mrComments[0]).toContain("**Retouches poussées** · 1 corrigé · 1 contesté");
+    expect(h.gitlab.mrComments[0]).toContain("variable renommée");
+    expect(h.log.indexOf("gitlab.setStatus:inProgress")).toBeGreaterThan(-1);
+    expect(h.gitlab.statusNotes.get(9000)).toContain("✅ MR prête à relire");
+  });
+
+  it("la description de la MR n'est pas réécrite (captures conservées)", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    const state = await delivered(h);
+    const updates = h.gitlab.mrUpdates.length;
+    await h.store.save({ ...state, resumeRequest: { kind: "fix", guidance: "x" } });
+    await h.run();
+    expect(h.gitlab.mrUpdates).toHaveLength(updates);
+  });
+
+  it("tests rouges : la retouche bloque sans toucher la MR ; retry la reprend et la termine", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    const state = await delivered(h);
+    const updates = h.gitlab.mrUpdates.length;
+    h.git.testResults = [red(), red(), red(), red(), red(), red()];
+    await h.store.save({ ...state, resumeRequest: { kind: "fix", guidance: "refactor" } });
+    const blocked = await h.run();
+    expect(blocked.phase).toBe("blocked");
+    expect(blocked.rework).toEqual({ guidance: "refactor" });
+    expect(h.gitlab.mrUpdates).toHaveLength(updates);
+    expect(h.gitlab.comments.at(-1)).toContain("`/saver retry`");
+
+    h.git.testResults = [];
+    await h.store.save({ ...blocked, resumeRequest: { kind: "retry" } });
+    const done = await h.run();
+    expect(done.phase).toBe("finalized");
+    expect(done.rework).toBeUndefined();
+    expect(h.agent.requests.filter((r) => r.phase === "rework").at(-1)!.prompt).toContain("refactor");
+    expect(h.gitlab.mrComments).toHaveLength(1);
+  });
+
+  it("sans demande, un ticket livré reste « déjà livré » (comportement inchangé)", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    await delivered(h);
+    await h.run();
+    expect(h.gitlab.comments[0]).toContain("déjà été livré");
+    expect(h.gitlab.comments[0]).toContain("/saver fix");
+    expect(h.agent.phases()).not.toContain("rework");
   });
 });

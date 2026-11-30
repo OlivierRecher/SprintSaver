@@ -408,10 +408,57 @@ Sur volunear#10, la CI de `main` était cassée : pour livrer quand même, l'uti
   - le relecteur doit ouvrir les blocs repliés pour voir les preuves détaillées et les hypothèses ;
   - les patchs de recette, comme ceux de la rétro, restent à appliquer à la main.
 
+## Amendement 8 — Pilotage depuis GitLab par commandes `/saver` (2026-11-25)
+
+- **Statut** : accepté. Complète les § 3, § 4 et § 12. Lève le report du « rework » (hors périmètre v1) pour les MR livrées.
+
+### Contexte
+
+Tout ce qui sortait du déroulé nominal passait par le terminal : relancer un ticket bloqué demandait de remettre le label, livrer sans CI verte un `run --accept-ci`, retoucher une MR un retour au poste. Les décisions se prennent pourtant dans GitLab, là où arrivent les blocages et les retours de review.
+
+### Décision
+
+- **Commandes en commentaire** du ticket ou de la MR, à raison d'une par ligne qui commence par `/saver` (casse indifférente). Les lignes dans un bloc de code, une citation ou au milieu d'une phrase, et tout commentaire signé de l'outil, sont ignorés : les commentaires de l'outil citent ses commandes en code sans les déclencher. Une consigne libre peut suivre la commande et courir jusqu'à la ligne vide.
+- **Autorisation** : l'utilisateur de l'outil (`gitlab.username`) et `commands.allowedUsers`. Tout autre auteur reçoit la réaction ⛔ et rien n'est exécuté. L'allowlist de `auto::ready` reste hors périmètre : elle ne couvre que les commandes.
+- **Lecture** : `watch` lit les commentaires nouveaux des tickets suivis (états non livrés, livrés depuis moins de 14 jours avec leur MR, tickets en file) à chaque cycle, et en arrière-plan toutes les `commands.livePollSec` (30 s) pendant un traitement ou l'attente, qu'une commande lue interrompt. Le curseur de lecture et les options demandées avant la prise en charge sont dans `~/.sprintsaver/commands.json`, pas dans l'état du ticket que le moteur réécrit pendant le traitement. Le curseur avance tout de suite après une commande : un crash ne la rejoue pas.
+- **Retour** : ✅ ou ❌ sur le commentaire, et une réponse sur le ticket (ou la MR) quand il y a quelque chose à dire (refus, `status`, `help`, options).
+- **Commandes** :
+
+  | Commande | Effet |
+  |---|---|
+  | `status`, `help` | état du ticket (comme le commentaire de statut, plus la cause du blocage), liste des commandes |
+  | `retry [consigne]` | reprend un ticket bloqué comme la remise du label, la consigne étant transmise aux sessions |
+  | `retry analyse\|tests\|code\|review\|ci [consigne]` | repart de cette phase sur la branche et le worktree existants ; refusé si le ticket n'a pas atteint la phase (`engine/resume.ts`) |
+  | `skip ci` | équivalent de `run --accept-ci` |
+  | `skip review` | tient le HEAD pour relu entre les tests verts et la livraison ; la MR le signale |
+  | `plan`, `go [consigne]` | `plan` : pause après l'analyse, plan publié ; `go` reprend (et reprend aussi un ticket mis en pause par `stop`) |
+  | `stop`, `abort` | pause après la phase en cours / session interrompue ; le ticket n'est plus repris avant `go` |
+  | `fix [consigne]` | sur un ticket livré : retouche la MR (voir ci-dessous) |
+  | `next` | passe le ticket en tête de la file |
+  | `opus`, `budget <durée>`, `no-chrome` | options du ticket : Opus pour toutes les phases, durée maximale propre au ticket, sessions sans Chrome |
+  | `restart confirm` | supprime branche, worktree et état, remet le label ; sans `confirm`, demande confirmation |
+
+- **Ticket en cours de traitement** : le service n'écrit jamais son état. Seuls `stop`, `abort`, `status` et `help` s'appliquent ; les autres reçoivent ❌ et la phase atteinte. Pour un ticket à l'arrêt, une commande pose `resumeRequest` (retry, skip, fix) ou une option dans l'état ; le moteur la consomme à son prochain passage (`process`), `nextTicket` reprenant tout état à reprendre, y compris bloqué ou livré s'il porte une demande. Une pause (`pause`) exclut le ticket de la reprise automatique.
+- **Reprise sur réponse** : un blocage faute d'information (`blockedNeedsInfo`) reprend dès qu'un commentaire de l'auteur du ticket ou d'un utilisateur autorisé suit le blocage, sans commande ni label. La date du blocage (`blockedAt`, posée avant son commentaire) sert de référence, et tous les commentaires postérieurs comptent, pas seulement les nouveaux : une réponse lue pendant la rétro relance le ticket à la fin du traitement. La relance réveille la boucle comme une commande. L'analyse refaite lit la réponse avec les autres commentaires.
+- **Retouche de MR (`fix`)** : phase `rework` (Opus, skill `skills/phases/rework`). La session reçoit les fils de discussion non résolus de la MR (fichier, ligne, commentaires) et la consigne. L'orchestrateur commite, relance tests, review du delta, push et CI, puis répond dans chaque fil, résout ceux corrigés (`fixed`), laisse ouverts ceux contestés ou en question, et commente la MR. La description de la MR n'est pas réécrite (captures conservées). Un blocage garde la retouche (`state.rework`) : `retry` la reprend, `skip ci` la livre.
+- **Commentaire de statut** : un commentaire du ticket, créé à la première phase et mis à jour en place (étapes, compteurs, temps, MR, commande utile), recréé s'il a été supprimé. Les commentaires qui doivent notifier (prise en charge, blocage, livraison) restent des commentaires distincts.
+- **Textes** : les commentaires de blocage proposent la commande (`/saver retry`, `skip ci`, `skip review`), celui de livraison `/saver fix`, celui de prise en charge en mode plan `/saver go`.
+
+### Conséquences
+
+- **Positives** : tout le cycle (relance, dérogation, pause, retouche) se pilote depuis GitLab, sans terminal ; la MR livrée n'oblige plus à corriger à la main.
+- **Négatives** :
+  - la latence d'une commande va jusqu'à `livePollSec` (30 s) ; le coût en appels GitLab croît avec le nombre de tickets suivis (deux lectures de commentaires par ticket et par passage) ;
+  - un commentaire écrit par le compte de l'outil sans la signature (ou un humain qui partage ce compte) est une commande ;
+  - `skip review` et `skip ci` livrent du code non relu ou sans pipeline vert : la mention dans la MR est le seul signal ;
+  - `stop` n'interrompt pas une phase en cours (une session agent finit), `abort` perd le travail de la session interrompue ;
+  - `restart confirm` supprime la branche distante : les MR ouvertes sur cette branche ne survivent pas.
+- **Reste hors périmètre** : labels-boutons (`auto::retry`…), commande `start` sur un ticket sans label, reprise des commentaires de MR sans commande.
+
 ## Hors périmètre v1 (reporté)
 
 - **Sécurité** : allowlist des personnes autorisées à poser `auto::ready`, sandbox Docker, défense contre l'injection de prompt via les tickets.
-- **Rework** : traitement automatique des commentaires de review sur la MR. En v1, l'utilisateur corrige à la main.
+- **Rework automatique** : traitement des commentaires de review sur la MR sans commande. La retouche à la demande (`/saver fix`) est faite (amendement 8).
 - Traitement de plusieurs tickets en parallèle.
 - Index vectoriel pour la recherche de précédents.
 - Webhook, service système ou déploiement serveur.

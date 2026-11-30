@@ -37,6 +37,8 @@ export interface MrDescriptionInput {
   ciNoRunnerPipelineUrl?: string;
   /** CI rouge acceptée manuellement (`run --accept-ci`). */
   ciAccepted?: boolean;
+  /** Review sautée (`/saver skip review`). */
+  reviewSkipped?: boolean;
   /** Captures avant/après des écrans modifiés (changement d'interface). */
   captures?: ScreenCapture[];
   /** Changement d'interface sans captures complètes : pourquoi (une ligne). */
@@ -97,8 +99,9 @@ function collapsible(summary: string, lines: string[]): string {
 function renderWarnings(input: MrDescriptionInput): string[] {
   const lines: string[] = [];
   if (input.ciAccepted) {
-    lines.push("- **CI rouge acceptée manuellement** (`sprintsaver run --accept-ci`) : aucun pipeline vert sur ce code.");
+    lines.push("- **CI rouge acceptée manuellement** (`/saver skip ci` ou `--accept-ci`) : aucun pipeline vert sur ce code.");
   }
+  if (input.reviewSkipped) lines.push("- **Review sautée** (`/saver skip review`) : ce code n'a pas été relu par l'outil.");
   const noRunner = oneLine(input.ciNoRunnerPipelineUrl ?? "");
   if (noRunner !== "") lines.push(`- **CI non exécutée** : aucun runner disponible ([pipeline](${noRunner})).`);
   const flaky = [...new Set(input.flakyJobs.map(oneLine).filter((j) => j !== ""))];

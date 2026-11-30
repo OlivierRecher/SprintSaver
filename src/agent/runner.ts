@@ -246,7 +246,7 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
   }
 
   async function run<T>(req: AgentRunRequest<T>): Promise<AgentRunResult<T>> {
-    const browser = chromeFor(config, req.phase);
+    const browser = req.overrides?.chrome === false ? false : chromeFor(config, req.phase);
     const skills = await buildSkillContext({
       phase: req.phase,
       ticketType: req.ticketType,
@@ -277,7 +277,7 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
     const onAbort = () => abortController.abort();
     req.abortSignal?.addEventListener("abort", onAbort, { once: true });
 
-    const model = modelFor(config, req.phase);
+    const model = req.overrides?.model ?? modelFor(config, req.phase);
     const options: Options = {
       abortController,
       spawnClaudeCodeProcess: (o) => spawnDetachedClaude(o),

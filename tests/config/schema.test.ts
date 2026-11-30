@@ -98,3 +98,18 @@ describe("toolchain relevée par init (ADR, amendement 5)", () => {
     ]);
   });
 });
+
+describe("commandes /saver (ADR, amendement 8)", () => {
+  it("activées par défaut, sans autre utilisateur autorisé que l'utilisateur de l'outil", () => {
+    const config = ConfigSchema.parse({ gitlab: { username: "o", userId: 5 } });
+    expect(config.commands).toEqual({ enabled: true, allowedUsers: [], livePollSec: 30 });
+    const custom = ConfigSchema.parse({ gitlab: { username: "o", userId: 5 }, commands: { allowedUsers: ["alice"] } });
+    expect(custom.commands).toEqual({ enabled: true, allowedUsers: ["alice"], livePollSec: 30 });
+    expect(ConfigSchema.safeParse({ gitlab: { username: "o", userId: 5 }, commands: { livePollSec: 0 } }).success).toBe(false);
+  });
+
+  it("la phase rework tourne sur Opus", async () => {
+    const { modelFor, OPUS } = await import("../../src/config/schema.js");
+    expect(modelFor(ConfigSchema.parse({ gitlab: { username: "o", userId: 5 } }), "rework")).toBe(OPUS);
+  });
+});

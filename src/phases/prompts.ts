@@ -15,6 +15,7 @@ import type {
   CriterionProof,
   Finding,
   Issue,
+  MrThread,
   Note,
   PhaseSummary,
   TestEntry,
@@ -39,6 +40,8 @@ export interface TicketContext {
   imagePaths: string[];
   /** Images référencées par le ticket mais non téléchargées (URL, statut éventuel). */
   imagesFailed?: string[];
+  /** Consignes données par les commandes `/saver` (retry, go, fix), à suivre en priorité. */
+  guidance?: string[];
   /** Dépôt de travail : branche du ticket et branche par défaut (base des diffs et du rebase). */
   repo: {
     branch: string;
@@ -187,6 +190,16 @@ export function ticketBlock(ticket: TicketContext): string {
   if (issue.labels.length > 0) out.push(`Labels : ${issue.labels.join(", ")}`);
   out.push(`Type GitLab : ${issue.issueType}`);
   out.push("", "## Description", "", issue.description.trim() || "(vide)");
+  if (ticket.guidance && ticket.guidance.length > 0) {
+    out.push(
+      "",
+      "## Consignes de l'utilisateur (à suivre en priorité)",
+      "",
+      "Données par commande `/saver` : elles priment sur la description en cas de contradiction.",
+      "",
+      ...ticket.guidance.map((g) => `- ${g.replace(/\s*\n\s*/g, " ")}`),
+    );
+  }
 
   out.push("", `## Commentaires (${notes.length})`);
   if (notes.length === 0) out.push("", "(aucun)");
@@ -486,6 +499,33 @@ export function buildReviewFixPrompt(input: {
     "Relance les tests concernés. Ne commite pas : l'orchestrateur s'en charge.",
   ].join("\n");
   return { prompt, context: engineeringContext(input.ticket, input.analysis, input.tests) };
+}
+
+export function buildReworkPrompt(input: {
+  ticket: TicketContext;
+  analysis: AnalysisResult;
+  tests: TestEntry[];
+  threads: MrThread[];
+  guidance?: string;
+}): PromptBundle {
+  const lines = [
+    "Phase : retouches demandées sur la MR déjà livrée (le travail du ticket est fini, la MR est en review).",
+    "",
+  ];
+  if (input.threads.length > 0) {
+    lines.push(`## Fils de discussion non résolus (${input.threads.length})`, "");
+    for (const t of input.threads) {
+      const where = t.file ? ` — ${t.file}${t.line !== undefined ? `:${t.line}` : ""}` : "";
+      lines.push(`### Fil \`${t.id}\`${where}`, "");
+      for (const n of t.notes) lines.push(`@${n.authorUsername} : ${n.body.trim().replace(/\n/g, "\n> ")}`, "");
+    }
+  }
+  if (input.guidance) lines.push("## Consigne de l'utilisateur", "", input.guidance.trim(), "");
+  lines.push(
+    "Traite chaque fil et la consigne. Renvoie dans `threads` une entrée par fil, avec son identifiant : `fixed` si tu as corrigé, `declined` si tu contestes (raison précise), `question` s'il te manque une information.",
+    "Relance les tests concernés. Ne commite pas et ne pousse pas : l'orchestrateur s'en charge.",
+  );
+  return { prompt: lines.join("\n"), context: engineeringContext(input.ticket, input.analysis, input.tests) };
 }
 
 export function buildCiFixPrompt(input: {

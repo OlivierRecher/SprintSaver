@@ -4,6 +4,7 @@
  */
 import type { z } from "zod";
 import type { AgentPhase, ProjectConfig, StatusRole, TicketType } from "./config/schema.js";
+import type { RetryPhase, TicketOptions } from "./domain/commands.js";
 
 // ---------------------------------------------------------------------------
 // GitLab
@@ -37,6 +38,22 @@ export interface Note {
   authorUsername: string;
   body: string;
   createdAt: string;
+}
+
+/** Ticket ou MR portant un commentaire. */
+export interface NoteTarget {
+  kind: "issue" | "mr";
+  projectId: number;
+  iid: number;
+}
+
+/** Fil de discussion d'une MR (résolvable) avec ses commentaires, le plus ancien d'abord. */
+export interface MrThread {
+  id: string;
+  notes: Note[];
+  /** Fichier et ligne commentés, pour un commentaire sur le diff. */
+  file?: string;
+  line?: number;
 }
 
 export interface QueuedIssue {
@@ -126,6 +143,20 @@ export interface GitLabApi {
   removeLabel(projectId: number, iid: number, label: string): Promise<void>;
   updateIssueDescription(projectId: number, iid: number, description: string): Promise<void>;
   comment(projectId: number, iid: number, body: string): Promise<void>;
+  /** Comme `comment`, avec l'id du commentaire créé (pour le mettre à jour ensuite). */
+  postNote(projectId: number, iid: number, body: string): Promise<number>;
+  updateNote(projectId: number, iid: number, noteId: number, body: string): Promise<void>;
+  /** Commentaires humains d'une MR (notes système exclues), ordre chronologique. */
+  getMrNotes(projectId: number, mrIid: number): Promise<Note[]>;
+  commentMr(projectId: number, mrIid: number, body: string): Promise<void>;
+  /** Réaction (emoji GitLab, ex. `white_check_mark`) sur un commentaire ; sans effet si déjà posée. */
+  reactToNote(target: NoteTarget, noteId: number, emoji: string): Promise<void>;
+  /** Fils de discussion non résolus d'une MR (commentaires sur le diff et fils résolvables). */
+  listOpenMrThreads(projectId: number, mrIid: number): Promise<MrThread[]>;
+  replyToMrThread(projectId: number, mrIid: number, threadId: string, body: string): Promise<void>;
+  resolveMrThread(projectId: number, mrIid: number, threadId: string): Promise<void>;
+  /** Supprime une branche du remote (sans erreur si elle n'existe pas). */
+  deleteBranch(projectId: number, branch: string): Promise<void>;
   setStatus(project: ProjectConfig, iid: number, role: StatusRole): Promise<void>;
 
   findOpenMrForBranch(projectId: number, sourceBranch: string): Promise<MrRef | null>;
@@ -283,6 +314,8 @@ export interface AgentRunRequest<T> {
    * `AgentRunError(..., "aborted")`.
    */
   abortSignal?: AbortSignal;
+  /** Réglages propres au ticket (commandes `opus` et `no-chrome`), prioritaires sur la config. */
+  overrides?: { model?: string; chrome?: boolean };
 }
 
 export interface AgentRunResult<T> {
@@ -444,6 +477,49 @@ export interface TicketState {
   imagesFailed?: string[];
   /** Sous-étapes de la livraison déjà faites (reprise idempotente de la finalisation). */
   deliverySteps?: DeliverySteps;
+  /** Options du ticket posées par des commandes `/saver` (ADR, amendement 8). */
+  options?: TicketOptions;
+  /** Consignes données par les commandes (`retry`, `go`, `fix`), transmises aux sessions. */
+  guidance?: string[];
+  /** Demande de reprise posée par une commande, consommée au prochain passage du moteur. */
+  resumeRequest?: ResumeRequest;
+  /** Ticket en pause : le plan attend `go` (`plan`), ou `stop`/`abort` ont arrêté le traitement. */
+  pause?: { reason: "plan" | "stop" };
+  /** Bloqué faute d'information : une réponse de l'auteur du ticket relance l'analyse. */
+  blockedNeedsInfo?: boolean;
+  /** Date du blocage, posée juste avant son commentaire : seuls les commentaires postérieurs y répondent. */
+  blockedAt?: string;
+  /** Id du commentaire de statut du ticket, mis à jour en place à chaque phase. */
+  statusNoteId?: number;
+  /** La review a été sautée (`skip review`) : signalé dans la MR. */
+  reviewSkipped?: boolean;
+  /** Retouche de la MR livrée en cours (`fix`) : reprise après un blocage. */
+  rework?: { guidance?: string };
+}
+
+/** Demande de reprise issue d'une commande. */
+export type ResumeRequest =
+  | { kind: "retry"; from?: RetryPhase; guidance?: string }
+  | { kind: "skip-ci" }
+  | { kind: "skip-review" }
+  | { kind: "fix"; guidance?: string };
+
+/** Suivi des commandes lues, par ticket (hors de `TicketState` : le moteur réécrit l'état pendant le traitement). */
+export interface CommandRecord {
+  /** Dernier commentaire du ticket déjà lu. */
+  cursor?: number;
+  /** Dernier commentaire de la MR déjà lu. */
+  mrCursor?: number;
+  /** Options demandées avant la prise en charge, reprises à la création de l'état. */
+  pending?: TicketOptions;
+  /** `next` : instant de la demande (ms), les tickets prioritaires passent d'abord, par ordre de demande. */
+  priority?: number;
+}
+
+export interface CommandStore {
+  load(key: string): Promise<CommandRecord>;
+  save(key: string, record: CommandRecord): Promise<void>;
+  all(): Promise<Record<string, CommandRecord>>;
 }
 
 export interface DeliverySteps {

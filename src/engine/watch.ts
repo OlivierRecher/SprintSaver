@@ -1,9 +1,10 @@
 /** Boucle `sprintsaver watch` : un ticket à la fois, polling GitLab, arrêt propre. */
-import type { GitLabApi, StateStore } from "../contracts.js";
+import type { CommandStore, GitLabApi, StateStore } from "../contracts.js";
 import type { Config } from "../config/schema.js";
 import { ticketKey } from "../config/paths.js";
 import { log } from "../log.js";
 import type { TicketProcessor } from "./processor.js";
+import type { CommandService } from "./commands.js";
 import { nextTicket } from "./queue.js";
 import { errorMessage } from "./util.js";
 
@@ -18,6 +19,12 @@ export interface WatchDeps {
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   /** Horloge (epoch ms, injectable pour les tests). */
   now?: () => number;
+  /** Commandes `/saver` (ADR, amendement 8) : lues à chaque cycle, et pendant un traitement ou l'attente. */
+  commands?: CommandService;
+  /** Ordre de passage `/saver next`. */
+  commandStore?: CommandStore;
+  /** Exécution périodique de `fn` ; renvoie la fonction d'arrêt (injectable pour les tests). */
+  startInterval?: (fn: () => void, ms: number) => () => void;
 }
 
 /** Attend `ms` ou jusqu'à l'abandon du signal. */
@@ -70,7 +77,41 @@ export async function runWatch(deps: WatchDeps, opts: { signal: AbortSignal; imm
     `SprintSaver surveille ${config.projects.length} projet(s), label « ${config.triggerLabel} », toutes les ${config.pollIntervalSec} s`,
   );
 
+  /**
+   * Lecture des commandes en arrière-plan, pendant un traitement ou l'attente entre deux cycles (`stop`,
+   * `status`, `help` d'un ticket qui tourne ; `retry`, `go`… des autres). `onHandled` reçoit le nombre de
+   * commandes lues à chaque passage.
+   */
+  function startLive(onHandled?: (n: number) => void): { stop(): Promise<void> } {
+    const commands = deps.commands;
+    if (!commands || !config.commands.enabled) return { stop: async () => undefined };
+    let inFlight: Promise<unknown> = Promise.resolve();
+    const start = deps.startInterval ?? ((fn: () => void, ms: number) => {
+      const timer = setInterval(fn, ms);
+      return () => clearInterval(timer);
+    });
+    const cancel = start(() => {
+      inFlight = commands
+        .poll()
+        .then((n) => onHandled?.(n))
+        .catch((err) => log.warn({ err }, `Lecture des commandes impossible : ${errorMessage(err)}`));
+    }, config.commands.livePollSec * 1000);
+    return {
+      stop: async () => {
+        cancel();
+        await inFlight;
+      },
+    };
+  }
+
   while (!signal.aborted) {
+    if (deps.commands && config.commands.enabled) {
+      try {
+        await deps.commands.poll();
+      } catch (err) {
+        log.warn({ err }, `Lecture des commandes impossible : ${errorMessage(err)}`);
+      }
+    }
     const t = now();
     for (const [id, until] of skipped) {
       if (until > t) continue;
@@ -80,7 +121,7 @@ export async function runWatch(deps: WatchDeps, opts: { signal: AbortSignal; imm
     }
     let next = null;
     try {
-      next = await nextTicket(deps, { exclude: new Set(skipped.keys()) });
+      next = await nextTicket({ config, gitlab: deps.gitlab, store: deps.store, commandStore: deps.commandStore }, { exclude: new Set(skipped.keys()) });
     } catch (err) {
       log.error({ err }, `Interrogation de GitLab en échec : ${errorMessage(err)} (nouvel essai au prochain cycle)`);
     }
@@ -89,8 +130,22 @@ export async function runWatch(deps: WatchDeps, opts: { signal: AbortSignal; imm
       const key = `${next.project.name}#${next.iid}`;
       const id = ticketKey(next.project.name, next.iid);
       log.info({ ticket: key, source: next.source }, next.source === "resume" ? `Reprise de ${key}` : `Ticket suivant : ${key}`);
+      // `/saver stop` et `/saver abort` interrompent ce ticket seul, sans arrêter SprintSaver.
+      const stopCtl = new AbortController();
+      const abortCtl = new AbortController();
+      const unregister = deps.commands?.registerRun(id, {
+        stop: () => stopCtl.abort(),
+        abort: () => {
+          stopCtl.abort();
+          abortCtl.abort();
+        },
+      });
+      const live = startLive();
       try {
-        const state = await deps.processor.process(next.project, next.iid, { signal, abortNow: opts.immediateSignal });
+        const state = await deps.processor.process(next.project, next.iid, {
+          signal: AbortSignal.any([signal, stopCtl.signal]),
+          abortNow: opts.immediateSignal ? AbortSignal.any([opts.immediateSignal, abortCtl.signal]) : abortCtl.signal,
+        });
         failures.delete(id);
         log.info({ ticket: key, phase: state.phase }, `${key} : ${state.phase}${state.blockedReason ? ` (${state.blockedReason})` : ""}`);
       } catch (err) {
@@ -106,11 +161,21 @@ export async function runWatch(deps: WatchDeps, opts: { signal: AbortSignal; imm
           // Passe au ticket suivant sans attendre le prochain cycle.
           if (!signal.aborted) continue;
         }
+      } finally {
+        unregister?.();
+        await live.stop();
+        await deps.commands?.afterProcess(id).catch((err) => log.warn({ err, ticket: key }, `Fin de traitement de ${key} : ${errorMessage(err)}`));
       }
     }
 
     if (signal.aborted) break;
-    await sleep(config.pollIntervalSec * 1000, signal);
+    // Une commande lue pendant l'attente réveille la boucle : pas de délai de polling avant d'agir.
+    const wake = new AbortController();
+    const live = startLive((n) => {
+      if (n > 0) wake.abort();
+    });
+    await sleep(config.pollIntervalSec * 1000, AbortSignal.any([signal, wake.signal]));
+    await live.stop();
   }
   log.info("SprintSaver arrêté : l'état des tickets est sauvegardé.");
 }

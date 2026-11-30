@@ -10,6 +10,7 @@ export const AGENT_PHASES = [
   "review-fix",
   "verify-criteria",
   "ci-fix",
+  "rework",
   "rebase-fix",
   "mr-writeup",
   "ui-captures",
@@ -35,6 +36,7 @@ export const DEFAULT_PHASE_MODELS: Record<AgentPhase, string> = {
   "review-fix": OPUS,
   "verify-criteria": OPUS,
   "ci-fix": OPUS,
+  rework: OPUS,
   "rebase-fix": OPUS,
   "mr-writeup": SONNET,
   "ui-captures": SONNET,
@@ -171,6 +173,18 @@ export const ConfigSchema = z.object({
     }),
   models: z.record(z.string(), z.string()).default({}),
   retro: z.object({ enabled: z.boolean().default(true) }).default({ enabled: true }),
+  /**
+   * Commandes `/saver` en commentaire de ticket ou de MR (ADR, amendement 8). L'utilisateur de l'outil
+   * (`gitlab.username`) est toujours autorisé ; `allowedUsers` ajoute d'autres comptes.
+   */
+  commands: z
+    .object({
+      enabled: z.boolean().default(true),
+      allowedUsers: z.array(z.string().min(1)).default([]),
+      /** Intervalle de lecture des commandes pendant qu'un ticket est traité (stop, status…). */
+      livePollSec: z.number().int().positive().default(30),
+    })
+    .default({ enabled: true, allowedUsers: [], livePollSec: 30 }),
   /** Captures avant/après dans la MR quand le changement touche l'interface (ADR, amendement 3). */
   screenshots: z.object({ enabled: z.boolean().default(true) }).default({ enabled: true }),
   /**
