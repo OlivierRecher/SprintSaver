@@ -19,8 +19,10 @@ import {
   type AgentRunRequest,
   type AgentRunResult,
   type AnalysisResult,
+  type Extensions,
   type PhaseSummary,
   type TestEntry,
+  type TicketEventName,
   type TicketPhase,
   type TicketState,
 } from "../contracts.js";
@@ -64,7 +66,11 @@ export interface AgentOptions {
   typeSkills?: TicketType[];
   worktreePath?: string;
   extraWritableRoots?: string[];
+  extraSkills?: AgentRunRequest<unknown>["extraSkills"];
 }
+
+/** Sans plugin : aucune commande, aucun reviewer, aucun événement. */
+const NO_EXTENSIONS: Extensions = { checks: () => [], reviewers: () => [], emit: async () => {} };
 
 export class TicketRun {
   readonly key: string;
@@ -113,6 +119,11 @@ export class TicketRun {
     return this.deps.config.limits;
   }
 
+  /** Apports des plugins (ADR, amendement 9). */
+  get extensions(): Extensions {
+    return this.deps.extensions ?? NO_EXTENSIONS;
+  }
+
   /** Ticket déjà lu pendant ce passage, sans appel GitLab (commentaire de blocage). */
   get loadedTicket(): P.TicketContext | undefined {
     return this.ticket;
@@ -151,6 +162,7 @@ export class TicketRun {
         // Statut « en cours » (le label a été retiré à la prise en charge).
         await this.deps.gitlab.setStatus(this.project, this.iid, "inProgress");
         await this.save();
+        await this.emit("ticket.picked");
       }
       const start = TICKET_PHASES.indexOf(this.state.phase as (typeof TICKET_PHASES)[number]);
       for (const phase of TICKET_PHASES.slice(start + 1)) {
@@ -173,6 +185,7 @@ export class TicketRun {
       }
       log.info({ ticket: this.key, mr: this.state.mrUrl }, `${this.key} livré : ${this.state.mrUrl ?? ""}`);
       await this.refreshStatusNote();
+      await this.emit("ticket.delivered");
     } catch (err) {
       if ((await this.handleFailure(err)) === "stopped") return this.state;
     }
@@ -214,6 +227,25 @@ export class TicketRun {
       await this.deps.git.rebaseAbort(this.wt);
     } catch (err) {
       log.error({ err, ticket: this.key }, `Annulation du rebase en cours impossible (${errorMessage(err)})`);
+    }
+  }
+
+  /** Événement transmis aux commandes `events` des plugins. Ne lève jamais. */
+  async emit(event: TicketEventName, extra: { reason?: string } = {}): Promise<void> {
+    const st = this.state;
+    try {
+      await this.extensions.emit({
+        event,
+        project: this.project.name,
+        iid: this.iid,
+        title: st.title,
+        issueUrl: st.webUrl,
+        branch: st.branch,
+        ...(st.mrUrl ? { mrUrl: st.mrUrl } : {}),
+        ...extra,
+      });
+    } catch (err) {
+      log.warn({ err, ticket: this.key, event }, `Événement « ${event} » non transmis aux plugins`);
     }
   }
 
@@ -385,6 +417,7 @@ export class TicketRun {
         iteration,
         typeSkills: opts.typeSkills,
         extraWritableRoots: opts.extraWritableRoots,
+        extraSkills: opts.extraSkills,
         abortSignal: this.abortNow,
         overrides: this.overrides(),
       });

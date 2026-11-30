@@ -5,6 +5,7 @@
  *   npx tsx scripts/e2e-local.ts            # modèles Sonnet partout (moins cher)
  *   npx tsx scripts/e2e-local.ts --opus     # modèles par défaut de la config (Opus)
  *   npx tsx scripts/e2e-local.ts --keep     # garde le dossier temporaire pour inspection
+ *   npx tsx scripts/e2e-local.ts --plugin   # avec un plugin (check, reviewer, événement) et un skill projet de l'utilisateur
  */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
@@ -24,6 +25,8 @@ const { createRunRecorder } = await import("../src/state/runs.js");
 const { createTicketProcessor } = await import("../src/engine/processor.js");
 const { FakeGitLab, CallLog, makeIssue } = await import("../tests/helpers/fakes.js");
 const { paths } = await import("../src/config/paths.js");
+const { loadPlugins } = await import("../src/plugins/registry.js");
+const { createExtensions } = await import("../src/plugins/extensions.js");
 
 function git(cwd: string, ...a: string[]): string {
   return execFileSync("git", a, {
@@ -135,14 +138,45 @@ if (args.has("--ci-fail")) {
     ].join("\n");
 }
 
+// --- Plugin et skill de l'utilisateur (--plugin, ADR amendement 9) ------------------------------
+const pluginDir = join(paths.plugins(), "e2e.qualite");
+if (args.has("--plugin")) {
+  mkdirSync(join(pluginDir, "reviewers"), { recursive: true });
+  writeFileSync(
+    join(pluginDir, "sprintsaver-plugin.yaml"),
+    [
+      "id: e2e.qualite",
+      "checks:",
+      "  - name: pas de console.log",
+      "    run: '! grep -rn console.log src'",
+      "reviewers:",
+      "  - name: lisibilité",
+      "    skill: reviewers/lisibilite.md",
+      "events:",
+      "  - on: ticket.delivered",
+      "    run: cat > livre.json",
+      "",
+    ].join("\n"),
+  );
+  writeFileSync(
+    join(pluginDir, "reviewers", "lisibilite.md"),
+    "Vérifie que les noms et la structure se lisent sans effort. Bloquant : un nom trompeur. Le reste est un nit.\n",
+  );
+  mkdirSync(join(paths.userSkills(), "projects"), { recursive: true });
+  writeFileSync(join(paths.userSkills(), "projects", "shop.md"), "# Projet shop\n\n- Les montants sont toujours en centimes (entiers).\n");
+}
+const plugins = loadPlugins();
+if (plugins.errors.length > 0) throw new Error(`plugins invalides : ${JSON.stringify(plugins.errors)}`);
+
 // --- Exécution ---------------------------------------------------------------------------------
 const processor = createTicketProcessor({
   config,
   gitlab,
   git: createGitOps({ token: "e2e-token", authorName: config.git.authorName, authorEmail: config.git.authorEmail }),
-  agent: createAgentRunner({ config, gitlab }),
+  agent: createAgentRunner({ config, gitlab, skillLayers: plugins.skillLayers }),
   store: createStateStore(),
   recorder: createRunRecorder(),
+  extensions: createExtensions(plugins),
 });
 
 const t0 = Date.now();
@@ -186,6 +220,32 @@ if (existsSync(runDir)) {
   if (existsSync(retro)) console.log(`\n--- retro.md ---\n${readFileSync(retro, "utf8")}`);
 }
 console.log(`\nWorktree supprimé : ${!existsSync(state.worktreePath)}`);
+if (args.has("--plugin")) {
+  const summaries = readFileSync(join(runDir, "summaries.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l) as { phase: string; facts: string[]; skillsLoaded?: string[] });
+  console.log("\n--- Plugin ---");
+  console.log(
+    `check : ${
+      summaries
+        .filter((s) => s.phase === "tests-local")
+        .flatMap((s) => s.facts)
+        .filter((f) => f.includes("console.log"))
+        .join(" | ") || "ABSENT"
+    }`,
+  );
+  console.log(
+    `reviews : ${summaries
+      .filter((s) => s.phase === "review")
+      .map((s) => s.facts[0])
+      .join(" | ")}`,
+  );
+  console.log(`skill projet de l'utilisateur chargé : ${summaries.some((s) => s.skillsLoaded?.includes("projects/shop@user"))}`);
+  console.log(
+    `événement de livraison reçu : ${existsSync(join(pluginDir, "livre.json")) ? readFileSync(join(pluginDir, "livre.json"), "utf8") : "NON"}`,
+  );
+}
 
 if (args.has("--keep")) console.log(`\nDossier conservé : ${root}`);
 else rmSync(root, { recursive: true, force: true });

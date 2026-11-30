@@ -49,6 +49,8 @@ steps/         une étape par fichier
 | `ci_green` | `steps/ci.ts` | boucle CI / correction |
 | `finalized` | `steps/deliver.ts` | rebase (`rebase.ts`), rédaction, captures (`showcase.ts`), MR Ready |
 
+**Plugins** (`src/plugins/`, ADR amendement 9) : le moteur ne les connaît que par le contrat `Extensions`. `steps/tests.ts` lance leurs `checks` après la commande de test, `steps/review.ts` leurs `reviewers` après la review générale, et `run.emit` transmet les événements (prise en charge, blocage, livraison, retouche). Leurs skills passent par les couches de `agent/skills.ts` : outil, plugins, puis `~/.sprintsaver/skills`.
+
 Hors de la table : `block.ts` (blocage, appelé sur toute erreur), `retro.ts` (fin de ticket), `rework.ts` (`/saver fix` sur une MR livrée).
 
 **Règle d'une étape** : elle lit et modifie `run.state`, lance ses sessions par `run.runAgent` (qui enregistre le résumé de phase), commite par `run.commit` et lève `TicketBlocked` pour bloquer le ticket. Les boucles s'appellent entre elles (la CI relance tests et review), jamais l'inverse.
@@ -64,6 +66,7 @@ Hors de la table : `block.ts` (blocage, appelé sur toute erreur), `retro.ts` (f
 | changer l'enchaînement ou une boucle | `src/engine/steps/` |
 | ajouter un réglage | `src/config/schema.ts` (valeur par défaut obligatoire) |
 | ajouter une commande `/saver` | `src/domain/commands.ts` (parseur) puis `src/engine/commands.ts` |
+| ajouter un point d'extension aux plugins | `src/plugins/manifest.ts`, contrat `Extensions` de `src/contracts.ts`, puis l'étape concernée ; documenter dans `agent-skill/sprintsaver/SKILL.md` |
 
 ## Qualité
 

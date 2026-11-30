@@ -12,10 +12,10 @@ export function fixFacts(o: FixOutput): string[] {
   ];
 }
 
-export function findingFacts(findings: Finding[], mode: ReviewMode): string[] {
+export function findingFacts(findings: Finding[], mode: ReviewMode, reviewer?: string): string[] {
   const blocking = findings.filter((f) => f.severity === "blocking");
   return [
-    `review ${mode} : ${blocking.length} bloquant(s), ${findings.length - blocking.length} nit(s)`,
+    `review ${mode}${reviewer ? ` (${reviewer})` : ""} : ${blocking.length} bloquant(s), ${findings.length - blocking.length} nit(s)`,
     ...blocking.map((f) => shortFact(`[${f.category}] ${f.file ? `${f.file} : ` : ""}${f.description}`)),
   ];
 }

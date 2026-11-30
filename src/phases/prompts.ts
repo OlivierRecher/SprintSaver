@@ -620,8 +620,10 @@ export function buildRetroPrompt(input: {
   outcome: "finalized" | "blocked";
   blockedReason?: string;
   summaries: PhaseSummary[];
-  /** Contenu actuel de skills/projects/<projet>.md, ou null s'il n'existe pas. */
+  /** Contenu actuel de skills/projects/<projet>.md chez l'utilisateur, ou null s'il n'existe pas. */
   projectSkill: string | null;
+  /** Dossier des skills fournis par l'outil, à lire sans les modifier. */
+  toolSkillsDir: string;
 }): PromptBundle {
   const lines = [
     "Phase : rétrospective sur le traitement d'un ticket.",
@@ -630,9 +632,10 @@ export function buildRetroPrompt(input: {
     `Issue : ${input.outcome === "finalized" ? "livré (MR prête)" : `bloqué — ${input.blockedReason ?? "raison inconnue"}`}`,
     "",
     "À partir des seuls résumés factuels ci-dessous, identifie ce qui a coûté des itérations et ce qu'il aurait fallu savoir.",
-    "Propose si utile un patch (diff unifié applicable avec `git apply` à la racine du dépôt SprintSaver) sur `skills/`,",
-    `en priorité sur \`skills/projects/${input.projectName}.md\`. Le patch doit être général : aucune donnée propre à ce ticket.`,
-    "N'applique pas le patch toi-même.",
+    "Propose si utile un patch (diff unifié applicable avec `git apply` depuis ton répertoire de travail, les skills de",
+    `l'utilisateur) sur \`skills/\`, en priorité sur \`skills/projects/${input.projectName}.md\`. Le patch doit être général :`,
+    "aucune donnée propre à ce ticket. N'applique pas le patch toi-même.",
+    `Les skills fournis par SprintSaver sont dans \`${input.toolSkillsDir}\` : lis-les, ne les modifie jamais.`,
     "",
     "## Résumés de phase",
     "",

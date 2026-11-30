@@ -8,7 +8,7 @@
  * créer ou de réinitialiser l'état (sans retrait, pas de prise en charge), et remis si l'état ne peut pas être
  * enregistré.
  */
-import type { AgentRunner, CommandStore, GitLabApi, GitOps, RunRecorder, StateStore, TicketState } from "../contracts.js";
+import type { AgentRunner, CommandStore, Extensions, GitLabApi, GitOps, RunRecorder, StateStore, TicketState } from "../contracts.js";
 import type { Config, ProjectConfig } from "../config/schema.js";
 import { ticketKey } from "../config/paths.js";
 import { log } from "../log.js";
@@ -33,8 +33,10 @@ export interface TicketProcessorDeps {
   now?: () => Date;
   /** Options demandées avant la prise en charge (`/saver plan`…), reprises à la création de l'état. */
   commandStore?: CommandStore;
-  /** Racine du dépôt SprintSaver (session de rétro, skills/projects). Défaut : toolRoot(). */
-  skillsRepoRoot?: string;
+  /** Apports des plugins : checks, reviewers, événements (ADR, amendement 9). Absent : aucun. */
+  extensions?: Extensions;
+  /** Dossier où vivent les skills de l'utilisateur, où la rétro propose ses patchs. Défaut : ~/.sprintsaver. */
+  userHome?: string;
 }
 
 export interface ProcessOptions {

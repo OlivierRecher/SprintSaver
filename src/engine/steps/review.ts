@@ -7,7 +7,7 @@
  * de correction (`proofsStale`), ou fichiers de test déclarés touchés par le delta (ou par les conflits résolus).
  */
 import { normalize } from "node:path";
-import type { CriterionProof, Finding } from "../../contracts.js";
+import type { CriterionProof, ExtraSkill, Finding, PluginReviewer } from "../../contracts.js";
 import { FixOutput, ReviewOutput, VerifyCriteriaOutput } from "../../phases/schemas.js";
 import * as P from "../../phases/prompts.js";
 import { log } from "../../log.js";
@@ -59,6 +59,17 @@ export async function reviewLoop(run: TicketRun, initialMode: P.ReviewMode, conf
         (o) => findingFacts(o.findings, mode),
       );
       findings.push(...review.output.findings.map((f) => ({ ...f })));
+      // Reviewers des plugins (ADR, amendement 9) : même diff, même sortie, chacun guidé par son angle.
+      for (const r of run.extensions.reviewers(run.project.name)) {
+        const extra = await run.runAgent(
+          "review",
+          ReviewOutput,
+          P.buildReviewPrompt({ ticket, analysis, diff, mode, conflictedFiles }),
+          (o) => findingFacts(o.findings, mode, r.name),
+          { extraSkills: [reviewerSkill(r)] },
+        );
+        findings.push(...extra.output.findings.map((f) => ({ ...f, description: `[${r.name}] ${f.description}` })));
+      }
     }
 
     let proofs: CriterionProof[] | undefined;
@@ -131,6 +142,15 @@ export async function reviewLoop(run: TicketRun, initialMode: P.ReviewMode, conf
     await run.commit(`fix(review): corrige les retours de review (#${run.iid})`);
     await ensureLocalTestsGreen(run);
   }
+}
+
+/** Skill d'un reviewer de plugin : son angle prime sur la review générale, déjà faite par une autre session. */
+function reviewerSkill(r: PluginReviewer): ExtraSkill {
+  return {
+    id: `reviewer:${r.plugin}/${r.name}`,
+    title: `Angle de review : ${r.name} (plugin ${r.plugin})`,
+    text: `Une autre session fait la review générale. Concentre-toi sur cet angle et ne remonte que ce qui le concerne.\n\n${r.skill}`,
+  };
 }
 
 /**

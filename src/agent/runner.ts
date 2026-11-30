@@ -34,6 +34,7 @@ import { resolveClaudeExecutable } from "./claude-path.js";
 import { createGitLabReadServer, GITLAB_MCP_SERVER_NAME } from "./gitlab-tools.js";
 import { createGuardHooks } from "./guard-hook.js";
 import { buildSkillContext } from "./skills.js";
+import type { SkillLayer } from "../plugins/registry.js";
 import { trackProcessGroup } from "../process-groups.js";
 import { projectCommandEnv } from "../process-env.js";
 
@@ -45,6 +46,8 @@ export interface AgentRunnerDeps {
   gitlab: GitLabApi;
   queryFn?: QueryFn | typeof query;
   skillsRoot?: string;
+  /** Couches de skills d'un projet (outil, plugins, utilisateur ; ADR, amendement 9). Prioritaire sur `skillsRoot`. */
+  skillLayers?: (project: string) => SkillLayer[];
   /** Chemin du binaire `claude`. Défaut : SPRINTSAVER_CLAUDE_PATH, sinon `claude` du PATH (résolu au premier run). */
   claudeExecutable?: string;
 }
@@ -248,8 +251,10 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
       typeSkills: req.typeSkills,
       project: req.project,
       worktreePath: req.worktreePath,
+      layers: deps.skillLayers?.(req.project.name),
       skillsRoot: deps.skillsRoot,
       browser,
+      extraSkills: req.extraSkills,
     });
     log.debug({ phase: req.phase, ticket: req.ticketKey, skills: skills.loaded }, "skills chargés");
 

@@ -18,6 +18,10 @@ export const paths = {
   runsDir: () => join(sprintsaverHome(), "runs"),
   run: (ticketKey: string) => join(sprintsaverHome(), "runs", ticketKey),
   log: () => join(sprintsaverHome(), "sprintsaver.log"),
+  /** Plugins installés : un dossier (ou un lien) par plugin (ADR, amendement 9). */
+  plugins: () => join(sprintsaverHome(), "plugins"),
+  /** Skills de l'utilisateur : même arborescence que skills/ de l'outil, appliqués en dernier. */
+  userSkills: () => join(sprintsaverHome(), "skills"),
 };
 
 /** Racine du dépôt SprintSaver (pour trouver skills/). */

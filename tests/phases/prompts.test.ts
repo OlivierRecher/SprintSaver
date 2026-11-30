@@ -290,6 +290,7 @@ describe("rétro", () => {
       outcome: "blocked",
       blockedReason: "plafond",
       projectSkill: "# Pièges\n- lent",
+      toolSkillsDir: "/outil/skills",
       summaries: [
         {
           ticketKey: "demo-12",
@@ -306,10 +307,11 @@ describe("rétro", () => {
     expect(b.prompt).toContain("tests en échec : arrondit");
     expect(b.prompt).toContain("# Pièges");
     expect(b.prompt).toContain("skills/projects/demo.md");
+    expect(b.prompt).toContain("`/outil/skills` : lis-les, ne les modifie jamais");
     expect(b.context).toBe("");
-    expect(buildRetroPrompt({ projectName: "x", outcome: "finalized", summaries: [], projectSkill: null }).prompt).toContain(
-      "fichier absent",
-    );
+    expect(
+      buildRetroPrompt({ projectName: "x", outcome: "finalized", summaries: [], projectSkill: null, toolSkillsDir: "/s" }).prompt,
+    ).toContain("fichier absent");
   });
 });
 

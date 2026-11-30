@@ -50,6 +50,7 @@ export async function rework(run: TicketRun): Promise<void> {
   state.phase = "finalized";
   await run.save();
   await run.refreshStatusNote();
+  await run.emit("mr.reworked");
   log.info({ ticket: run.key, mr: state.mrUrl }, `${run.key} : retouches de la MR livrées`);
 }
 

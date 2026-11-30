@@ -11,6 +11,9 @@ import { createRunRecorder, purgeOldRuns } from "./state/runs.js";
 import { createAgentRunner } from "./agent/runner.js";
 import { agentSmokeTest } from "./agent/smoke.js";
 import { createTicketProcessor, type TicketProcessor } from "./engine/processor.js";
+import { loadPlugins, type PluginSet } from "./plugins/registry.js";
+import { createExtensions } from "./plugins/extensions.js";
+import { log } from "./log.js";
 
 export interface App {
   config: Config;
@@ -22,6 +25,7 @@ export interface App {
   commandStore: CommandStore;
   commands: CommandService;
   processor: TicketProcessor;
+  plugins: PluginSet;
   purgeOldRuns: (days: number) => Promise<unknown>;
 }
 
@@ -34,13 +38,17 @@ export function buildApp(config: Config): App {
     authorName: config.git.authorName,
     authorEmail: config.git.authorEmail,
   });
-  const agent = createAgentRunner({ config, gitlab });
+  // Plugins (ADR, amendement 9) : un plugin invalide est écarté, jamais bloquant.
+  const plugins = loadPlugins();
+  for (const e of plugins.errors) log.warn({ plugin: e.entry }, `Plugin « ${e.entry} » ignoré : ${e.message}`);
+  const extensions = createExtensions(plugins);
+  const agent = createAgentRunner({ config, gitlab, skillLayers: plugins.skillLayers });
   const store = createStateStore();
   const recorder = createRunRecorder();
   const commandStore = createCommandStore();
   const commands = createCommandService({ config, gitlab, git, store, commandStore });
-  const processor = createTicketProcessor({ config, gitlab, git, agent, store, recorder, commandStore });
-  return { config, gitlab, git, agent, store, recorder, commandStore, commands, processor, purgeOldRuns };
+  const processor = createTicketProcessor({ config, gitlab, git, agent, store, recorder, commandStore, extensions });
+  return { config, gitlab, git, agent, store, recorder, commandStore, commands, processor, plugins, purgeOldRuns };
 }
 
 /** Session agent de test (doctor --smoke). */

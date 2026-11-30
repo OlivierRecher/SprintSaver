@@ -56,6 +56,7 @@ export async function block(run: TicketRun, cause: BlockCause): Promise<void> {
   st.phase = "blocked";
   await run.save();
   await run.refreshStatusNote();
+  await run.emit("ticket.blocked", { reason: cause.reason });
 }
 
 function blockComment(run: TicketRun, cause: BlockCause): string {
