@@ -1,3 +1,4 @@
+import type { Dirent } from "node:fs";
 import { appendFile, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { paths } from "../config/paths.js";
@@ -56,7 +57,7 @@ export function transcriptPath(key: string, phase: string, iteration: number): s
  */
 export async function purgeOldRuns(retentionDays: number): Promise<number> {
   const root = paths.runsDir();
-  let entries;
+  let entries: Dirent[];
   try {
     entries = await readdir(root, { withFileTypes: true });
   } catch (err) {

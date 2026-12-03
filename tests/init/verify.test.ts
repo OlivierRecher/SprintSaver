@@ -13,7 +13,13 @@ import {
 import { CallLog, FakeGit, makeProject } from "../helpers/fakes.js";
 
 const WT = "/tmp/ss-verify-wt";
-const res = (exitCode: number, output: string, over: Partial<CommandResult> = {}): CommandResult => ({ exitCode, output, timedOut: false, durationMs: 1500, ...over });
+const res = (exitCode: number, output: string, over: Partial<CommandResult> = {}): CommandResult => ({
+  exitCode,
+  output,
+  timedOut: false,
+  durationMs: 1500,
+  ...over,
+});
 
 describe("politique d'exécution des commandes vérifiées", () => {
   it("accepte les installations de dépendances dans le worktree et les versions fixées", () => {
@@ -110,7 +116,9 @@ describe("diagnostic d'un échec", () => {
   it("commande introuvable, environnement, tests rouges, timeout", () => {
     expect(diagnose("setup", res(127, "sh: pnpm: command not found"))).toBe("command_not_found");
     expect(diagnose("test", res(1, "ModuleNotFoundError: No module named 'imp'\nFAILED (errors=1)"))).toBe("environment");
-    expect(diagnose("setup", res(1, "npm error engine Unsupported engine\nnpm error notsup Required: {\"node\":\"20.x\"}"))).toBe("environment");
+    expect(diagnose("setup", res(1, 'npm error engine Unsupported engine\nnpm error notsup Required: {"node":"20.x"}'))).toBe(
+      "environment",
+    );
     expect(diagnose("test", res(1, "java.lang.UnsupportedClassVersionError: compiled by a more recent version"))).toBe("environment");
     expect(diagnose("test", res(1, "FAIL src/a.test.ts > total\n Tests  1 failed | 4 passed"))).toBe("tests_failed");
     expect(diagnose("test", res(1, "======= 2 failed, 30 passed in 1.2s =======")).valueOf()).toBe("tests_failed");
@@ -124,10 +132,30 @@ describe("diagnostic d'un échec", () => {
   });
 
   it("verdict : ligne de base rouge seulement si setup et build passent et que les tests échouent sur des assertions", () => {
-    expect(verdictOf([{ step: "setup", status: "passed" }, { step: "test", status: "passed" }])).toBe("passed");
-    expect(verdictOf([{ step: "setup", status: "passed" }, { step: "test", status: "failed", diagnosis: "tests_failed" }])).toBe("baseline_red");
-    expect(verdictOf([{ step: "setup", status: "passed" }, { step: "test", status: "failed", diagnosis: "environment" }])).toBe("broken");
-    expect(verdictOf([{ step: "setup", status: "failed", diagnosis: "error" }, { step: "test", status: "not_run" }])).toBe("broken");
+    expect(
+      verdictOf([
+        { step: "setup", status: "passed" },
+        { step: "test", status: "passed" },
+      ]),
+    ).toBe("passed");
+    expect(
+      verdictOf([
+        { step: "setup", status: "passed" },
+        { step: "test", status: "failed", diagnosis: "tests_failed" },
+      ]),
+    ).toBe("baseline_red");
+    expect(
+      verdictOf([
+        { step: "setup", status: "passed" },
+        { step: "test", status: "failed", diagnosis: "environment" },
+      ]),
+    ).toBe("broken");
+    expect(
+      verdictOf([
+        { step: "setup", status: "failed", diagnosis: "error" },
+        { step: "test", status: "not_run" },
+      ]),
+    ).toBe("broken");
     // Tests rouges puis build cassé : la commande de build est cassée.
     expect(
       verdictOf([
@@ -160,7 +188,13 @@ describe("verifyCommands", () => {
       log.push("git.prepareWorktree");
     };
     const said: string[] = [];
-    const r = await verifyCommands(input(), 1, { gitops: git, project: makeProject({ setupCommand: "ancien" }), worktreePath: WT, timeoutMs: 1000, say: (s) => said.push(s) });
+    const r = await verifyCommands(input(), 1, {
+      gitops: git,
+      project: makeProject({ setupCommand: "ancien" }),
+      worktreePath: WT,
+      timeoutMs: 1000,
+      say: (s) => said.push(s),
+    });
     expect(r.verdict).toBe("passed");
     expect(r.steps.map((s) => [s.step, s.status])).toEqual([
       ["setup", "passed"],
@@ -178,13 +212,18 @@ describe("verifyCommands", () => {
       "git.removeWorktree",
     ]);
     // La préparation copie les fichiers et dossiers proposés depuis le checkout, sans lancer le setup elle-même.
-    expect(prepared[0]).toMatchObject({ setupCommand: undefined, worktreeInclude: [".env"], cowDirs: ["node_modules"], localCheckout: "/Users/me/code/demo" });
+    expect(prepared[0]).toMatchObject({
+      setupCommand: undefined,
+      worktreeInclude: [".env"],
+      cowDirs: ["node_modules"],
+      localCheckout: "/Users/me/code/demo",
+    });
     expect(said.join("\n")).toContain("setup : npm ci");
   });
 
   it("un setup cassé arrête la vérification : test et build ne sont pas lancés", async () => {
     const git = new FakeGit(new CallLog());
-    git.testResults = [res(1, "npm error engine Unsupported engine\nnpm error notsup Required: {\"node\":\"20.x\"} (current: 26.1.0)")];
+    git.testResults = [res(1, 'npm error engine Unsupported engine\nnpm error notsup Required: {"node":"20.x"} (current: 26.1.0)')];
     const r = await verifyCommands(input(), 2, { gitops: git, project: makeProject(), worktreePath: WT, timeoutMs: 1000 });
     expect(r.verdict).toBe("broken");
     expect(r.attempt).toBe(2);
@@ -207,7 +246,12 @@ describe("verifyCommands", () => {
 
   it("test qui passe une fois puis échoue relancé après le build : commande cassée, non relançable", async () => {
     const git = new FakeGit(new CallLog());
-    git.testResults = [res(0, ""), res(0, "lint ok\nall green"), res(0, "built"), res(1, "dist-web/bundle.js\n  1:1 error  no-undef\n✖ 6000 problems")];
+    git.testResults = [
+      res(0, ""),
+      res(0, "lint ok\nall green"),
+      res(0, "built"),
+      res(1, "dist-web/bundle.js\n  1:1 error  no-undef\n✖ 6000 problems"),
+    ];
     const r = await verifyCommands(input(), 1, { gitops: git, project: makeProject(), worktreePath: WT, timeoutMs: 1000 });
     expect(r.verdict).toBe("broken");
     expect(r.steps[3]).toMatchObject({ step: "rerun", status: "failed", diagnosis: "not_rerunnable" });
@@ -216,14 +260,24 @@ describe("verifyCommands", () => {
 
   it("étapes sans commande sautées", async () => {
     const git = new FakeGit(new CallLog());
-    const r = await verifyCommands(input({ buildCommand: " " }), 1, { gitops: git, project: makeProject(), worktreePath: WT, timeoutMs: 1000 });
+    const r = await verifyCommands(input({ buildCommand: " " }), 1, {
+      gitops: git,
+      project: makeProject(),
+      worktreePath: WT,
+      timeoutMs: 1000,
+    });
     expect(r.steps.map((s) => s.status)).toEqual(["passed", "passed", "skipped", "passed"]);
   });
 
   it("commande refusée : rien n'est exécuté, aucun worktree créé", async () => {
     const log = new CallLog();
     const git = new FakeGit(log);
-    const r = await verifyCommands(input({ setupCommand: "npm i -g pnpm && pnpm i" }), 1, { gitops: git, project: makeProject(), worktreePath: WT, timeoutMs: 1000 });
+    const r = await verifyCommands(input({ setupCommand: "npm i -g pnpm && pnpm i" }), 1, {
+      gitops: git,
+      project: makeProject(),
+      worktreePath: WT,
+      timeoutMs: 1000,
+    });
     expect(r.verdict).toBe("refused");
     expect(r.error).toMatch(/installation globale/);
     expect(log.entries).toEqual([]);

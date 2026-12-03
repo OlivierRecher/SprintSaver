@@ -15,7 +15,7 @@
 import { toOutputJsonSchema } from "./output-schema.js";
 import { spawn } from "node:child_process";
 import { mkdir, open, type FileHandle } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
   query,
   type EffortLevel,
@@ -34,8 +34,9 @@ import { resolveClaudeExecutable } from "./claude-path.js";
 import { createGitLabReadServer, GITLAB_MCP_SERVER_NAME } from "./gitlab-tools.js";
 import { createGuardHooks } from "./guard-hook.js";
 import { buildSkillContext } from "./skills.js";
+import type { SkillLayer } from "../plugins/registry.js";
 import { trackProcessGroup } from "../process-groups.js";
-import { projectCommandEnv } from "../process-env.js";
+import { projectCommandEnv, withGitCeiling } from "../process-env.js";
 
 /** Signature minimale de `query()` utilisée par le runner (injectable pour les tests). */
 export type QueryFn = (params: { prompt: string; options?: Options }) => AsyncIterable<SDKMessage>;
@@ -45,6 +46,8 @@ export interface AgentRunnerDeps {
   gitlab: GitLabApi;
   queryFn?: QueryFn | typeof query;
   skillsRoot?: string;
+  /** Couches de skills d'un projet (outil, plugins, utilisateur ; ADR, amendement 9). Prioritaire sur `skillsRoot`. */
+  skillLayers?: (project: string) => SkillLayer[];
   /** Chemin du binaire `claude`. Défaut : SPRINTSAVER_CLAUDE_PATH, sinon `claude` du PATH (résolu au premier run). */
   claudeExecutable?: string;
 }
@@ -82,8 +85,10 @@ export const SESSION_TOOLS = ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "
  * Environnement de la session : celui des commandes du projet (sans les traces du gestionnaire de paquets qui a
  * lancé SprintSaver, voir process-env.ts), sans clé API (auth via le login Claude Code, ADR § 2).
  */
-export function sessionEnv(base: NodeJS.ProcessEnv = process.env): Record<string, string | undefined> {
-  const env: Record<string, string | undefined> = { ...projectCommandEnv(base), CLAUDE_AGENT_SDK_CLIENT_APP: "sprintsaver/0.1.0" };
+export function sessionEnv(base: NodeJS.ProcessEnv = process.env, home = paths.home()): Record<string, string | undefined> {
+  // La rétro valide son patch dans une copie des skills sous ~/.sprintsaver : git ne doit pas y voir un dépôt parent.
+  const project = withGitCeiling(projectCommandEnv(base), resolve(home));
+  const env: Record<string, string | undefined> = { ...project, CLAUDE_AGENT_SDK_CLIENT_APP: "sprintsaver/0.1.0" };
   delete env.ANTHROPIC_API_KEY;
   return env;
 }
@@ -164,7 +169,7 @@ class Transcript {
     } catch {
       line = JSON.stringify({ type: "sprintsaver_unserializable", repr: String(entry) });
     }
-    await this.handle.appendFile(line + "\n", "utf8");
+    await this.handle.appendFile(`${line}\n`, "utf8");
   }
 
   async close(): Promise<void> {
@@ -196,12 +201,7 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
   const queryFn = (deps.queryFn ?? query) as QueryFn;
   const { config } = deps;
 
-  async function runSession(
-    phase: AgentPhase,
-    prompt: string,
-    options: Options,
-    transcript: Transcript | null,
-  ): Promise<SessionOutcome> {
+  async function runSession(phase: AgentPhase, prompt: string, options: Options, transcript: Transcript | null): Promise<SessionOutcome> {
     let result: SDKResultMessage | null = null;
     let lastText = "";
     const aborted = () => options.abortController?.signal.aborted === true;
@@ -253,8 +253,10 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
       typeSkills: req.typeSkills,
       project: req.project,
       worktreePath: req.worktreePath,
+      layers: deps.skillLayers?.(req.project.name),
       skillsRoot: deps.skillsRoot,
       browser,
+      extraSkills: req.extraSkills,
     });
     log.debug({ phase: req.phase, ticket: req.ticketKey, skills: skills.loaded }, "skills chargés");
 
@@ -327,7 +329,10 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
       let parsed = validate(req.outputSchema, first);
 
       if (!parsed.success) {
-        log.warn({ phase: req.phase, ticket: req.ticketKey, errors: parsed.error }, "sortie structurée invalide, relance sur la même session");
+        log.warn(
+          { phase: req.phase, ticket: req.ticketKey, errors: parsed.error },
+          "sortie structurée invalide, relance sur la même session",
+        );
         const retryPrompt =
           "Ta sortie structurée ne respecte pas le schéma attendu. Erreurs de validation :\n\n" +
           parsed.error +
@@ -336,13 +341,21 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
         const second = await runSession(
           req.phase,
           retryPrompt,
-          { ...options, resume: first.result.session_id, maxTurns: Math.min(OUTPUT_FIX_MAX_TURNS, options.maxTurns ?? OUTPUT_FIX_MAX_TURNS) },
+          {
+            ...options,
+            resume: first.result.session_id,
+            maxTurns: Math.min(OUTPUT_FIX_MAX_TURNS, options.maxTurns ?? OUTPUT_FIX_MAX_TURNS),
+          },
           transcript,
         );
         account(second.result);
         parsed = validate(req.outputSchema, second);
         if (!parsed.success) {
-          throw new AgentRunError(`Session ${req.phase} : sortie structurée invalide après relance :\n${parsed.error}`, req.phase, "invalid_output");
+          throw new AgentRunError(
+            `Session ${req.phase} : sortie structurée invalide après relance :\n${parsed.error}`,
+            req.phase,
+            "invalid_output",
+          );
         }
       }
 

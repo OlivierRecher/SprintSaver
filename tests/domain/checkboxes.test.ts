@@ -109,23 +109,12 @@ describe("parseCheckboxes", () => {
 });
 
 describe("checkBoxes", () => {
-  const md = [
-    "Intro avec [ ] crochets",
-    "- [ ] zéro",
-    "```",
-    "- [ ] code",
-    "```",
-    "  * [ ] un",
-    "1) [ ] deux",
-    "- [X] trois",
-  ].join("\n");
+  const md = ["Intro avec [ ] crochets", "- [ ] zéro", "```", "- [ ] code", "```", "  * [ ] un", "1) [ ] deux", "- [X] trois"].join("\n");
 
   it("coche exactement les index demandés et rien d'autre", () => {
     const out = checkBoxes(md, [0, 2]);
     expect(out).toBe(
-      ["Intro avec [ ] crochets", "- [x] zéro", "```", "- [ ] code", "```", "  * [ ] un", "1) [x] deux", "- [X] trois"].join(
-        "\n",
-      ),
+      ["Intro avec [ ] crochets", "- [x] zéro", "```", "- [ ] code", "```", "  * [ ] un", "1) [x] deux", "- [X] trois"].join("\n"),
     );
     expect(parseCheckboxes(out).map((b) => b.checked)).toEqual([true, false, true, true]);
   });
@@ -202,7 +191,12 @@ describe("checkBoxesByText", () => {
   it("description modifiée entre-temps : retrouve la case par son texte au lieu de cocher la mauvaise", () => {
     // Analyse faite sur « - [ ] a / - [ ] b » ; un humain a inséré une case en tête depuis.
     const md = "- [ ] nouvelle\n- [ ] a\n- [ ] b";
-    expect(checkBoxesByText(md, [{ index: 0, text: "a" }, { index: 1, text: "b" }])).toBe("- [ ] nouvelle\n- [x] a\n- [x] b");
+    expect(
+      checkBoxesByText(md, [
+        { index: 0, text: "a" },
+        { index: 1, text: "b" },
+      ]),
+    ).toBe("- [ ] nouvelle\n- [x] a\n- [x] b");
   });
 
   it("ne fait rien si le texte n'existe plus ou si la case est déjà cochée", () => {
@@ -214,8 +208,18 @@ describe("checkBoxesByText", () => {
 
   it("deux critères de même texte cochent deux cases distinctes", () => {
     const md = "- [ ] intro\n- [ ] même\n- [ ] même";
-    expect(checkBoxesByText(md, [{ index: 0, text: "même" }, { index: 5, text: "même" }])).toBe("- [ ] intro\n- [x] même\n- [x] même");
+    expect(
+      checkBoxesByText(md, [
+        { index: 0, text: "même" },
+        { index: 5, text: "même" },
+      ]),
+    ).toBe("- [ ] intro\n- [x] même\n- [x] même");
     // l'index exact est réservé en priorité
-    expect(checkBoxesByText(md, [{ index: 0, text: "même" }, { index: 2, text: "même" }])).toBe("- [ ] intro\n- [x] même\n- [x] même");
+    expect(
+      checkBoxesByText(md, [
+        { index: 0, text: "même" },
+        { index: 2, text: "même" },
+      ]),
+    ).toBe("- [ ] intro\n- [x] même\n- [x] même");
   });
 });

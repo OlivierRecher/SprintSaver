@@ -206,11 +206,7 @@ export function createGitOps(opts: GitOpsOptions): GitOps {
     throw new GitError(args, res.exitCode, res.stderr);
   }
 
-  async function createOrReuseWorktree(
-    project: ProjectConfig,
-    branch: string,
-    wtPath: string,
-  ): Promise<{ reused: boolean }> {
+  async function createOrReuseWorktree(project: ProjectConfig, branch: string, wtPath: string): Promise<{ reused: boolean }> {
     const repo = paths.repo(project.name);
     if (!(await exists(repo))) await ensureReferenceClone(project);
 
@@ -342,8 +338,8 @@ export function createGitOps(opts: GitOpsOptions): GitOps {
     // Branche locale du clone de référence : supprimée seulement si tout est déjà sur le remote.
     if (branch && (await refExists(repo, `refs/remotes/origin/${branch}`))) {
       const pushed =
-        (await gitRaw(["merge-base", "--is-ancestor", `refs/heads/${branch}`, `refs/remotes/origin/${branch}`], { cwd: repo }))
-          .exitCode === 0;
+        (await gitRaw(["merge-base", "--is-ancestor", `refs/heads/${branch}`, `refs/remotes/origin/${branch}`], { cwd: repo })).exitCode ===
+        0;
       if (pushed) await gitRaw(["branch", "-D", branch], { cwd: repo });
     }
   }
@@ -602,7 +598,10 @@ function isInside(root: string, p: string): boolean {
 
 /** "node_modules/" → "node_modules" ; refuse les chemins absolus ou remontants. */
 function normalizeRelDir(d: string): string | null {
-  const n = normalize(d.trim()).replace(/\\/g, "/").replace(/^\.\/+/, "").replace(/\/+$/, "");
+  const n = normalize(d.trim())
+    .replace(/\\/g, "/")
+    .replace(/^\.\/+/, "")
+    .replace(/\/+$/, "");
   if (!n || n === "." || isAbsolute(n) || n === ".." || n.startsWith("../")) return null;
   return n;
 }
@@ -630,11 +629,7 @@ async function copyOne(src: string, dst: string): Promise<void> {
 /** Copie copy-on-write d'un dossier : `cp -c` (APFS), `cp --reflink=auto` (Linux), sinon copie classique. */
 async function cowCopyDir(src: string, dst: string): Promise<void> {
   const attempts: string[][] =
-    process.platform === "darwin"
-      ? [["-c", "-R", src, dst]]
-      : process.platform === "linux"
-        ? [["-R", "--reflink=auto", src, dst]]
-        : [];
+    process.platform === "darwin" ? [["-c", "-R", src, dst]] : process.platform === "linux" ? [["-R", "--reflink=auto", src, dst]] : [];
   for (const args of attempts) {
     const res = await execa("cp", args, { reject: false, stdin: "ignore" });
     if (res.exitCode === 0) return;

@@ -36,7 +36,9 @@ describe("pickupComment", () => {
   const body = pickupComment(analysis, "sprintsaver/42-tva");
 
   it("tient l'essentiel sur une ligne : type, critères testables, branche", () => {
-    expect(body.startsWith("**Pris en charge par SprintSaver** · bug · 1/2 critères testables · branche `sprintsaver/42-tva`\n\n")).toBe(true);
+    expect(body.startsWith("**Pris en charge par SprintSaver** · bug · 1/2 critères testables · branche `sprintsaver/42-tva`\n\n")).toBe(
+      true,
+    );
     expect(pickupComment({ ...analysis, type: "feature", typeSource: "agent" }, "b")).toContain(" · fonctionnalité (type déduit) · ");
   });
 
@@ -47,7 +49,9 @@ describe("pickupComment", () => {
   });
 
   it("plan, hypothèses et précédents retenus repliés", () => {
-    expect(body).toContain("<details><summary>Plan (2 étapes)</summary>\n\n1. Écrire un test qui reproduit\n2. Corriger l'arrondi\n   Cas négatifs inclus\n\n</details>");
+    expect(body).toContain(
+      "<details><summary>Plan (2 étapes)</summary>\n\n1. Écrire un test qui reproduit\n2. Corriger l'arrondi\n   Cas négatifs inclus\n\n</details>",
+    );
     expect(body).toContain("<details><summary>Hypothèses (1)</summary>\n\n- Arrondi commercial\n\n</details>");
     expect(body).toContain("<details><summary>Précédents (1)</summary>\n\n- #12 : même module\n\n</details>");
     expect(body).not.toContain("!34");
@@ -93,7 +97,9 @@ describe("blockedComment", () => {
       mrUrl: "https://gitlab.example.com/g/p/-/merge_requests/7",
       mentions: ["alice", "alice"],
     });
-    expect(body.startsWith("@alice\n\n**Bloqué** : tests toujours rouges après 3 itérations\n\n- `vat.test.ts` échoue\n- timeout sur e2e")).toBe(true);
+    expect(
+      body.startsWith("@alice\n\n**Bloqué** : tests toujours rouges après 3 itérations\n\n- `vat.test.ts` échoue\n- timeout sur e2e"),
+    ).toBe(true);
     expect(body).toContain(
       "Branche `sprintsaver/42-tva` · [MR brouillon](https://gitlab.example.com/g/p/-/merge_requests/7). Levez le blocage, puis répondez `/saver retry` (ou remettez `auto::ready`).",
     );
@@ -179,7 +185,9 @@ describe("deliveredComment", () => {
       totalTestable: 3,
       untestable: ["Le design est validé"],
     });
-    expect(body.startsWith("**MR prête à relire** : https://gitlab.example.com/g/p/-/merge_requests/7 · 2/3 critères prouvés\n\n")).toBe(true);
+    expect(body.startsWith("**MR prête à relire** : https://gitlab.example.com/g/p/-/merge_requests/7 · 2/3 critères prouvés\n\n")).toBe(
+      true,
+    );
     expect(body).toContain("À vérifier à la main :\n- Le design est validé");
     expectSigned(body);
   });

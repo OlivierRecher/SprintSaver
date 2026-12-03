@@ -143,7 +143,9 @@ export function createCommandService(deps: CommandDeps): CommandService {
       case "retry": {
         if (!state) return fail("Ce ticket n'a pas encore été pris en charge : mettez le label pour le lancer.");
         if (state.phase === "finalized") {
-          return fail("Ticket livré : `/saver fix` retouche la MR (fils non résolus et consigne), `/saver restart confirm` repart de zéro.");
+          return fail(
+            "Ticket livré : `/saver fix` retouche la MR (fils non résolus et consigne), `/saver restart confirm` repart de zéro.",
+          );
         }
         if (command.from) {
           if (state.rework) return fail("Une retouche de la MR est en cours : `/saver retry` seul la reprend.");
@@ -155,15 +157,21 @@ export function createCommandService(deps: CommandDeps): CommandService {
       case "skip": {
         if (!state) return fail("Ce ticket n'a pas encore été pris en charge.");
         if (command.what === "ci") {
-          return inCiStage(state) ? setRequest(ctx, { kind: "skip-ci" }) : fail("`skip ci` ne s'applique qu'à un ticket arrêté ou bloqué pendant la CI.");
+          return inCiStage(state)
+            ? setRequest(ctx, { kind: "skip-ci" })
+            : fail("`skip ci` ne s'applique qu'à un ticket arrêté ou bloqué pendant la CI.");
         }
         return canSkipReview(state)
           ? setRequest(ctx, { kind: "skip-review" })
           : fail("`skip review` ne s'applique qu'entre les tests verts et la livraison.");
       }
       case "fix": {
-        if (!state || state.phase !== "finalized" || state.mrIid === undefined) {
-          return fail(state?.rework ? "Une retouche est déjà en cours : `/saver retry` la reprend." : "`fix` s'applique à un ticket livré, avec sa MR.");
+        if (state?.phase !== "finalized" || state.mrIid === undefined) {
+          return fail(
+            state?.rework
+              ? "Une retouche est déjà en cours : `/saver retry` la reprend."
+              : "`fix` s'applique à un ticket livré, avec sa MR.",
+          );
         }
         const threads = await gitlab.listOpenMrThreads(target.project.id, state.mrIid);
         if (threads.length === 0 && !command.guidance) {
@@ -210,7 +218,9 @@ export function createCommandService(deps: CommandDeps): CommandService {
     if (state.phase === "finalized") return fail("Ticket livré : les options ne s'appliquent plus.");
     await saveState({ ...state, options: { ...state.options, ...options } });
     const late = name === "plan" && phaseIndex(reachedPhase(state)) >= phaseIndex("analysed");
-    return ok(`${label} : enregistré${late ? " (l'analyse est déjà faite : `/saver retry analyse` pour refaire le plan avec validation)" : ""}.`);
+    return ok(
+      `${label} : enregistré${late ? " (l'analyse est déjà faite : `/saver retry analyse` pour refaire le plan avec validation)" : ""}.`,
+    );
   }
 
   async function restart(target: Target, state: TicketState): Promise<void> {
@@ -259,9 +269,16 @@ export function createCommandService(deps: CommandDeps): CommandService {
     if (parsed.length === 0) return 0;
     const first = (await store.load(target.key)) ?? null;
     const mrIid = first?.mrIid;
-    const noteTarget: NoteTarget = { kind: source, projectId: target.project.id, iid: source === "mr" && mrIid !== undefined ? mrIid : target.iid };
+    const noteTarget: NoteTarget = {
+      kind: source,
+      projectId: target.project.id,
+      iid: source === "mr" && mrIid !== undefined ? mrIid : target.iid,
+    };
     if (!isAllowed(note.authorUsername)) {
-      log.warn({ ticket: target.key, author: note.authorUsername }, `Commande de ${note.authorUsername} refusée : utilisateur non autorisé`);
+      log.warn(
+        { ticket: target.key, author: note.authorUsername },
+        `Commande de ${note.authorUsername} refusée : utilisateur non autorisé`,
+      );
       await react(noteTarget, note.id, "no_entry");
       return parsed.length;
     }
@@ -281,7 +298,10 @@ export function createCommandService(deps: CommandDeps): CommandService {
       }
       if (!outcome.ok) allOk = false;
       if (outcome.reply) replies.push(outcome.reply);
-      log.info({ ticket: target.key, command: p.raw, ok: outcome.ok, author: note.authorUsername }, `Commande « ${p.raw} » sur ${target.key} : ${outcome.ok ? "ok" : "refusée"}`);
+      log.info(
+        { ticket: target.key, command: p.raw, ok: outcome.ok, author: note.authorUsername },
+        `Commande « ${p.raw} » sur ${target.key} : ${outcome.ok ? "ok" : "refusée"}`,
+      );
     }
     await react(noteTarget, note.id, allOk ? "white_check_mark" : "x");
     if (replies.length > 0) {
@@ -302,11 +322,12 @@ export function createCommandService(deps: CommandDeps): CommandService {
    */
   async function autoResume(target: Target, notes: Note[]): Promise<number> {
     const state = (await store.load(target.key)) ?? null;
-    if (!state || state.phase !== "blocked" || !state.blockedNeedsInfo || state.resumeRequest) return 0;
+    if (state?.phase !== "blocked" || !state.blockedNeedsInfo || state.resumeRequest) return 0;
     if (runs.has(target.key)) return 0;
     const since = Date.parse(state.blockedAt ?? state.updatedAt);
     const candidates = notes.filter(
-      (n) => !n.body.includes(SIGNATURE) && parseCommands(n.body).length === 0 && Date.parse(n.createdAt) >= since && n.authorUsername !== "",
+      (n) =>
+        !n.body.includes(SIGNATURE) && parseCommands(n.body).length === 0 && Date.parse(n.createdAt) >= since && n.authorUsername !== "",
     );
     if (candidates.length === 0) return 0;
     let answer = candidates.find((n) => isAllowed(n.authorUsername));
@@ -364,7 +385,8 @@ export function createCommandService(deps: CommandDeps): CommandService {
     for (const state of await store.list()) {
       const project = config.projects.find((p) => p.name === state.projectName);
       if (!project) continue;
-      const listening = state.phase !== "finalized" || (state.mrIid !== undefined && t0 - Date.parse(state.updatedAt) < DELIVERED_LISTEN_MS);
+      const listening =
+        state.phase !== "finalized" || (state.mrIid !== undefined && t0 - Date.parse(state.updatedAt) < DELIVERED_LISTEN_MS);
       if (listening) out.set(state.key, { project, iid: state.iid, key: state.key });
     }
     try {
@@ -421,6 +443,7 @@ function describeOptions(o: TicketOptions): string {
   if (o.plan) return "Mode plan";
   if (o.opus) return "Opus pour toutes les phases";
   if (o.noChrome) return "Sans Chrome";
-  if (o.budgetMin !== undefined) return `Budget de ${o.budgetMin >= 60 && o.budgetMin % 60 === 0 ? `${o.budgetMin / 60} h` : `${o.budgetMin} min`}`;
+  if (o.budgetMin !== undefined)
+    return `Budget de ${o.budgetMin >= 60 && o.budgetMin % 60 === 0 ? `${o.budgetMin / 60} h` : `${o.budgetMin} min`}`;
   return "Option";
 }

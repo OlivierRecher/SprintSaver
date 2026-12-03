@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
-import {
-  GlabAuthError,
-  glabToken,
-  glabVersion,
-  hostOf,
-  parseGlabToken,
-  readGlabToken,
-  type ExecFn,
-} from "../../src/gitlab/glab-auth.js";
+import { GlabAuthError, glabToken, glabVersion, hostOf, parseGlabToken, readGlabToken, type ExecFn } from "../../src/gitlab/glab-auth.js";
 
 describe("parseGlabToken", () => {
   it("lit la ligne « Token: » de glab auth status --show-token", () => {
-    const out = ["gitlab.com", "  ✓ Logged in to gitlab.com as olivier (keyring)", "  ✓ Git operations for gitlab.com configured to use https protocol.", "  ✓ API calls for gitlab.com are made over https protocol", "  ✓ REST API Endpoint: https://gitlab.com/api/v4/", "  ✓ GraphQL Endpoint: https://gitlab.com/api/graphql/", "  ✓ Token: glpat-AbC_123-xyz"].join("\n");
+    const out = [
+      "gitlab.com",
+      "  ✓ Logged in to gitlab.com as olivier (keyring)",
+      "  ✓ Git operations for gitlab.com configured to use https protocol.",
+      "  ✓ API calls for gitlab.com are made over https protocol",
+      "  ✓ REST API Endpoint: https://gitlab.com/api/v4/",
+      "  ✓ GraphQL Endpoint: https://gitlab.com/api/graphql/",
+      "  ✓ Token: glpat-AbC_123-xyz",
+    ].join("\n");
     expect(parseGlabToken(out)).toBe("glpat-AbC_123-xyz");
   });
 
@@ -53,7 +53,8 @@ describe("parseGlabToken", () => {
 });
 
 describe("lecture du jeton glab", () => {
-  const exec = (res: { code: number; stdout?: string; stderr?: string }, calls: string[][] = []): ExecFn =>
+  const exec =
+    (res: { code: number; stdout?: string; stderr?: string }, calls: string[][] = []): ExecFn =>
     async (cmd, args) => {
       calls.push([cmd, ...args]);
       return { stdout: "", stderr: "", ...res };

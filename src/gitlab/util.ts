@@ -59,12 +59,16 @@ export function isDraftTitle(title: string): boolean {
 
 /** Retire les séquences ANSI et les marqueurs de sections GitLab CI. */
 export function stripAnsi(s: string): string {
-  return s
-    .replace(/section_(?:start|end):\d+:[A-Za-z0-9_.\-[\]=,]+\r?/g, "")
-    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "")
-    .replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g, "")
-    .replace(/\r\n/g, "\n")
-    .replace(/\r/g, "\n");
+  return (
+    s
+      .replace(/section_(?:start|end):\d+:[A-Za-z0-9_.\-[\]=,]+\r?/g, "")
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: séquences ANSI (ESC, BEL) à retirer
+      .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "")
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: séquences ANSI (ESC, BEL) à retirer
+      .replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g, "")
+      .replace(/\r\n/g, "\n")
+      .replace(/\r/g, "\n")
+  );
 }
 
 /** Garde les `maxChars` derniers caractères. */

@@ -1,11 +1,11 @@
 # Sections projet
 
-Chaque fichier `skills/projects/<nom>.md` contient ce qu'un agent doit savoir sur **un** projet suivi par SprintSaver. `<nom>` est la clé `name` du projet dans `~/.sprintsaver/config.yaml`.
+Chaque fichier `~/.sprintsaver/skills/projects/<nom>.md` contient ce qu'un agent doit savoir sur **un** projet suivi par SprintSaver. `<nom>` est la clé `name` du projet dans `~/.sprintsaver/config.yaml`. Il vit chez l'utilisateur, pas dans ce dépôt (ADR, amendement 9) ; ce dossier ne garde que le gabarit.
 
 ## Comment le fichier est utilisé
 
 - L'orchestrateur l'injecte dans le prompt système de toutes les sessions d'un ticket de ce projet, après le skill de phase et le skill de type, avant le `CLAUDE.md` du dépôt cible. Il n'est jamais chargé pour un autre projet.
-- Il est alimenté à la main, par la rétro et par la session de captures. En fin de ticket, la rétro peut proposer `~/.sprintsaver/runs/<projet>-<iid>/retro.patch`, et la session de captures `launch-recipe.patch` (section « Captures d'écran » : comment lancer l'application). Relis-les, puis applique-les depuis la racine du dépôt SprintSaver avec `git apply <chemin>`.
+- Il est alimenté à la main, par la rétro et par la session de captures. En fin de ticket, la rétro peut proposer `~/.sprintsaver/runs/<projet>-<iid>/retro.patch`, et la session de captures `launch-recipe.patch` (section « Captures d'écran » : comment lancer l'application). Relis-les, puis applique-les avec `sprintsaver skills apply <chemin>`.
 - Un projet sans fichier fonctionne quand même. La section se construit au fil des tickets.
 
 ## Ce qui y va
@@ -22,10 +22,11 @@ Chaque fichier `skills/projects/<nom>.md` contient ce qu'un agent doit savoir su
 ## Créer la section d'un projet
 
 ```sh
-cp skills/projects/_template.md skills/projects/<nom>.md
+sprintsaver skills eject projects/_template.md
+mv ~/.sprintsaver/skills/projects/_template.md ~/.sprintsaver/skills/projects/<nom>.md
 ```
 
-Remplis ensuite chaque section et supprime les commentaires du gabarit.
+Remplis ensuite chaque section, et supprime les commentaires du gabarit et son frontmatter (un skill projet n'en a pas besoin).
 
 ## Gabarit
 

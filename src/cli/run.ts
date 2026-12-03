@@ -6,7 +6,7 @@ import { acquireGlobalLock } from "../state/lock.js";
 /** Analyse `<projet>#<iid>`. */
 export function parseTicketRef(ref: string): { projectName: string; iid: number } {
   const m = /^([^#\s]+)#(\d+)$/.exec(ref.trim());
-  if (!m || !m[1] || !m[2]) throw new ConfigError(`Référence de ticket invalide : « ${ref} » (attendu : <projet>#<iid>, ex. mon-projet#42)`);
+  if (!m?.[1] || !m[2]) throw new ConfigError(`Référence de ticket invalide : « ${ref} » (attendu : <projet>#<iid>, ex. mon-projet#42)`);
   return { projectName: m[1], iid: Number(m[2]) };
 }
 

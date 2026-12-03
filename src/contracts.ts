@@ -167,11 +167,7 @@ export interface GitLabApi {
     title: string;
     description: string;
   }): Promise<MrRef>;
-  updateMr(
-    projectId: number,
-    mrIid: number,
-    patch: { title?: string; description?: string; assigneeIds?: number[] },
-  ): Promise<void>;
+  updateMr(projectId: number, mrIid: number, patch: { title?: string; description?: string; assigneeIds?: number[] }): Promise<void>;
   /** Retire le préfixe Draft du titre. */
   markMrReady(projectId: number, mrIid: number): Promise<void>;
   /**
@@ -316,6 +312,15 @@ export interface AgentRunRequest<T> {
   abortSignal?: AbortSignal;
   /** Réglages propres au ticket (commandes `opus` et `no-chrome`), prioritaires sur la config. */
   overrides?: { model?: string; chrome?: boolean };
+  /** Skills ajoutés à ceux de la phase (ex. l'angle d'un reviewer de plugin), après le skill projet. */
+  extraSkills?: ExtraSkill[];
+}
+
+export interface ExtraSkill {
+  /** Identifiant affiché dans `skillsLoaded` (ex. "reviewer:acme.qualite/sécurité"). */
+  id: string;
+  title: string;
+  text: string;
 }
 
 export interface AgentRunResult<T> {
@@ -354,6 +359,50 @@ export class ProjectCommandError extends Error {
 
 export interface AgentRunner {
   run<T>(req: AgentRunRequest<T>): Promise<AgentRunResult<T>>;
+}
+
+// ---------------------------------------------------------------------------
+// Plugins (ADR, amendement 9)
+// ---------------------------------------------------------------------------
+
+/** Commande d'un plugin lancée avec la commande de test ; un échec part en correction comme un test rouge. */
+export interface PluginCheck {
+  plugin: string;
+  name: string;
+  run: string;
+  timeoutMin?: number;
+}
+
+/** Session de review supplémentaire, guidée par le skill du plugin. */
+export interface PluginReviewer {
+  plugin: string;
+  name: string;
+  /** Contenu du skill, sans frontmatter. */
+  skill: string;
+}
+
+export const TICKET_EVENTS = ["ticket.picked", "ticket.blocked", "ticket.delivered", "mr.reworked"] as const;
+export type TicketEventName = (typeof TICKET_EVENTS)[number];
+
+/** Événement transmis en JSON sur l'entrée standard des commandes `events` des plugins. */
+export interface TicketEvent {
+  event: TicketEventName;
+  project: string;
+  iid: number;
+  title: string;
+  issueUrl: string;
+  branch: string;
+  mrUrl?: string;
+  /** Raison du blocage (`ticket.blocked`). */
+  reason?: string;
+}
+
+/** Ce que les plugins apportent au moteur. Sans plugin : aucune commande, aucun reviewer, aucun événement. */
+export interface Extensions {
+  checks(project: string): PluginCheck[];
+  reviewers(project: string): PluginReviewer[];
+  /** Lance les commandes abonnées à l'événement. Ne lève jamais. */
+  emit(event: TicketEvent): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------

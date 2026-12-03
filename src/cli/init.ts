@@ -107,7 +107,12 @@ export interface Prompter {
   input(o: { message: string; default?: string; required?: boolean; validate?: (v: string) => true | string }): Promise<string>;
   confirm(o: { message: string; default?: boolean }): Promise<boolean>;
   select<T>(o: { message: string; choices: { name: string; value: T }[]; default?: T; pageSize?: number }): Promise<T>;
-  checkbox<T>(o: { message: string; choices: { name: string; value: T; checked?: boolean }[]; pageSize?: number; required?: boolean }): Promise<T[]>;
+  checkbox<T>(o: {
+    message: string;
+    choices: { name: string; value: T; checked?: boolean }[];
+    pageSize?: number;
+    required?: boolean;
+  }): Promise<T[]>;
 }
 
 const inquirerPrompter: Prompter = {
@@ -275,7 +280,9 @@ export async function ensureGlabConnection(
     if (!(err instanceof GlabAuthError)) throw err;
     say(`glab n'est pas connecté à ${host}.`);
   }
-  const wants = await (deps.confirmLogin ?? (() => confirm({ message: `Lancer \`glab auth login --hostname ${host}\` maintenant ?`, default: true })))();
+  const wants = await (
+    deps.confirmLogin ?? (() => confirm({ message: `Lancer \`glab auth login --hostname ${host}\` maintenant ?`, default: true }))
+  )();
   if (!wants || !(await (deps.login ?? runGlabLogin)(host))) {
     throw new GlabAuthError(`Connexion glab requise : lance \`glab auth login --hostname ${host}\`, puis relance \`sprintsaver init\`.`);
   }
@@ -306,18 +313,31 @@ export const EDITABLE_FIELDS = [
 ] as const;
 export type EditableField = (typeof EDITABLE_FIELDS)[number][0];
 
-const COMMAND_FIELDS = new Set<EditableField>(["setupCommand", "buildCommand", "testCommand", "worktreeInclude", "cowDirs", "localCheckout"]);
+const COMMAND_FIELDS = new Set<EditableField>([
+  "setupCommand",
+  "buildCommand",
+  "testCommand",
+  "worktreeInclude",
+  "cowDirs",
+  "localCheckout",
+]);
 
 /**
  * Choix des labels d'un type pendant l'édition : labels existants (cochés s'ils sont retenus), labels retenus qui
  * n'existent pas encore (« à créer », cochés), et création du label au nom du type.
  */
-export function typeLabelEditChoices(type: "bug" | "feature", labels: string[], current: string[]): { name: string; value: string; checked: boolean }[] {
+export function typeLabelEditChoices(
+  type: "bug" | "feature",
+  labels: string[],
+  current: string[],
+): { name: string; value: string; checked: boolean }[] {
   const missing = current.filter((l) => !labels.includes(l));
   return [
     ...labels.map((l) => ({ name: l, value: l, checked: current.includes(l) })),
     ...missing.map((l) => ({ name: `Créer le label « ${l} »`, value: `${CREATE_PREFIX}${l}`, checked: true })),
-    ...(labels.includes(type) || missing.includes(type) ? [] : [{ name: `Créer le label « ${type} »`, value: `${CREATE_PREFIX}${type}`, checked: false }]),
+    ...(labels.includes(type) || missing.includes(type)
+      ? []
+      : [{ name: `Créer le label « ${type} »`, value: `${CREATE_PREFIX}${type}`, checked: false }]),
   ];
 }
 
@@ -327,7 +347,13 @@ async function optionalInput(ask: Prompter, message: string, def: string | undef
   return t && t !== NONE ? t : undefined;
 }
 
-async function askStatusTarget(ask: Prompter, role: StatusRoleName, natives: NativeStatus[], labels: string[], current: StatusTarget): Promise<StatusTarget> {
+async function askStatusTarget(
+  ask: Prompter,
+  role: StatusRoleName,
+  natives: NativeStatus[],
+  labels: string[],
+  current: StatusTarget,
+): Promise<StatusTarget> {
   const { choices, defaultValue } = statusChoices(role, natives, labels, current);
   const value = await ask.select({
     message: `Statut « ${ROLE_LABELS[role]} » (un label absent sera créé après validation)`,
@@ -338,7 +364,9 @@ async function askStatusTarget(ask: Prompter, role: StatusRoleName, natives: Nat
   const choice = choices.find((c) => c.value === value)!.choice;
   if (choice.kind === "native") return choice;
   if (choice.kind === "label" || choice.kind === "create") return { kind: "label", name: choice.name };
-  const name = (await ask.input({ message: `Nom du label « ${ROLE_LABELS[role]} »`, default: DEFAULT_STATUS_LABELS[role].name, required: true })).trim();
+  const name = (
+    await ask.input({ message: `Nom du label « ${ROLE_LABELS[role]} »`, default: DEFAULT_STATUS_LABELS[role].name, required: true })
+  ).trim();
   return { kind: "label", name };
 }
 
@@ -355,10 +383,21 @@ export async function editField(field: EditableField, c: ProjectConfig, fc: Fiel
   const { ask } = fc;
   switch (field) {
     case "name":
-      c.name = (await ask.input({ message: "Nom court du projet", default: c.name, validate: (v) => validateProjectName(v.trim(), fc.usedNames, fc.priorName) })).trim();
+      c.name = (
+        await ask.input({
+          message: "Nom court du projet",
+          default: c.name,
+          validate: (v) => validateProjectName(v.trim(), fc.usedNames, fc.priorName),
+        })
+      ).trim();
       return;
     case "localCheckout":
-      c.localCheckout = (await optionalInput(ask, "Ton checkout local de ce projet, d'où copier .env et dossiers de dépendances (ex. ~/code/projet)", c.localCheckout)) ?? undefined;
+      c.localCheckout =
+        (await optionalInput(
+          ask,
+          "Ton checkout local de ce projet, d'où copier .env et dossiers de dépendances (ex. ~/code/projet)",
+          c.localCheckout,
+        )) ?? undefined;
       return;
     case "setupCommand":
       c.setupCommand = await optionalInput(ask, "Commande de setup", c.setupCommand);
@@ -490,17 +529,26 @@ async function agentProposal(env: InitEnv, ctx: ProposalContext, cloneName: stri
     listLabels: async () => ctx.labels.map((name) => ({ name, color: "" })),
     listStatuses: async () => ctx.natives,
     ciConfig: () => getCiConfig(env.rest, info.id, info.defaultBranch),
-    findCheckouts: () => findLocalCheckouts(info.httpUrl, { ...(deps.checkoutRoots ? { roots: deps.checkoutRoots } : {}), exclude: [paths.home()] }),
+    findCheckouts: () =>
+      findLocalCheckouts(info.httpUrl, { ...(deps.checkoutRoots ? { roots: deps.checkoutRoots } : {}), exclude: [paths.home()] }),
     isCheckout: (dir) => isCheckoutOf(dir, info.httpUrl),
     listIgnored: (dir) => listIgnoredFiles(dir),
     probe: (tools) => probeToolchains(tools, workdir, probeDeps),
     versionManagers: () => listVersionManagers(workdir, probeDeps),
     verify: (input, attempt) =>
-      verifyCommands(input, attempt, { gitops, project: project0, worktreePath: paths.worktree(`init-${info.id}-verif`), timeoutMs: timeoutMs(env), say }),
+      verifyCommands(input, attempt, {
+        gitops,
+        project: project0,
+        worktreePath: paths.worktree(`init-${info.id}-verif`),
+        timeoutMs: timeoutMs(env),
+        say,
+      }),
     say,
   };
   const transcriptPath =
-    (env.existing?.transcripts.enabled ?? true) ? join(paths.runsDir(), "init", `${info.id}-${new Date().toISOString().replace(/[:.]/g, "-")}.jsonl`) : undefined;
+    (env.existing?.transcripts.enabled ?? true)
+      ? join(paths.runsDir(), "init", `${info.id}-${new Date().toISOString().replace(/[:.]/g, "-")}.jsonl`)
+      : undefined;
   try {
     say("  Agent de configuration : lecture du dépôt, versions de toolchain, vérification réelle (plusieurs minutes)…");
     const res = await runConfigAgent({
@@ -513,7 +561,9 @@ async function agentProposal(env: InitEnv, ctx: ProposalContext, cloneName: stri
       ...(transcriptPath ? { transcriptPath } : {}),
       say,
     });
-    say(`  (agent : ${res.turns} tours, ${Math.round(res.durationMs / 1000)} s, coût estimé ~$${res.costUsd.toFixed(2)}${transcriptPath ? `, transcript ${transcriptPath}` : ""})`);
+    say(
+      `  (agent : ${res.turns} tours, ${Math.round(res.durationMs / 1000)} s, coût estimé ~$${res.costUsd.toFixed(2)}${transcriptPath ? `, transcript ${transcriptPath}` : ""})`,
+    );
     return proposalFromAgent(res.proposal, ctx, state.reports);
   } finally {
     await gitops.removeWorktree(project0, workdir).catch(() => undefined);
@@ -530,10 +580,18 @@ async function fallbackProposal(env: InitEnv, ctx: ProposalContext, reason?: str
   }
   const p = proposalFromDetection(ctx, analysis, reason);
   if (analysis) {
-    env.say(`  CI : ${analysis.hasCi ? `présente, pipeline ${analysis.ciSource === "merge_request" ? "de MR" : "de branche"}` : "absente"}`);
+    env.say(
+      `  CI : ${analysis.hasCi ? `présente, pipeline ${analysis.ciSource === "merge_request" ? "de MR" : "de branche"}` : "absente"}`,
+    );
   }
   if (!env.opts.yes) {
-    const fc: FieldContext = { ask: env.ask, labels: ctx.labels, natives: ctx.natives, usedNames: ctx.usedNames, priorName: ctx.prior?.name };
+    const fc: FieldContext = {
+      ask: env.ask,
+      labels: ctx.labels,
+      natives: ctx.natives,
+      usedNames: ctx.usedNames,
+      priorName: ctx.prior?.name,
+    };
     for (const [field] of EDITABLE_FIELDS) {
       // Le `.worktreeinclude` versionné prime : la liste de la config n'est qu'un repli, on ne la redemande pas.
       if (field === "worktreeInclude" && analysis?.hasWorktreeInclude) continue;
@@ -545,7 +603,12 @@ async function fallbackProposal(env: InitEnv, ctx: ProposalContext, reason?: str
 
 type Outcome = ConfiguredProject | "skip" | "abort";
 
-async function configureProject(env: InitEnv, info: ProjectInfo, prior: ProjectConfig | undefined, usedNames: Set<string>): Promise<Outcome> {
+async function configureProject(
+  env: InitEnv,
+  info: ProjectInfo,
+  prior: ProjectConfig | undefined,
+  usedNames: Set<string>,
+): Promise<Outcome> {
   const { say, ask, opts } = env;
   say("");
   say(`── ${info.pathWithNamespace} ──`);
@@ -557,7 +620,12 @@ async function configureProject(env: InitEnv, info: ProjectInfo, prior: ProjectC
 
   const wantsAgent =
     opts.agent !== false &&
-    (opts.yes || !prior || (await ask.confirm({ message: "Relancer l'agent de configuration sur ce projet ? (sinon la config actuelle est proposée)", default: false })));
+    (opts.yes ||
+      !prior ||
+      (await ask.confirm({
+        message: "Relancer l'agent de configuration sur ce projet ? (sinon la config actuelle est proposée)",
+        default: false,
+      })));
   let proposal: ProjectProposal;
   if (wantsAgent) {
     try {
@@ -577,7 +645,9 @@ async function configureProject(env: InitEnv, info: ProjectInfo, prior: ProjectC
     for (const l of formatProposal(proposal, labelsToCreate(proposal.config, labels, env.triggerLabel))) say(l);
     const v = currentVerification(proposal);
     if (!v || v.verdict === "broken" || v.verdict === "refused") {
-      say(`  ⚠ Commandes ${v ? "cassées" : "non vérifiées"} : acceptées (--yes), mais le premier ticket risque d'être bloqué. Corrige la config ou relance init.`);
+      say(
+        `  ⚠ Commandes ${v ? "cassées" : "non vérifiées"} : acceptées (--yes), mais le premier ticket risque d'être bloqué. Corrige la config ou relance init.`,
+      );
     }
     return { proposal, labels, cloneName };
   }
@@ -627,7 +697,8 @@ async function configureProject(env: InitEnv, info: ProjectInfo, prior: ProjectC
     if (field === "testCommand" && !proposal.config.testCommand && proposal.config.testMode === "local") {
       say("  ⚠ Sans commande de test, le mode local ne peut rien vérifier : pense à passer le mode de test en ci-only.");
     }
-    if (COMMAND_FIELDS.has(field) && proposal.reports.length > 0) say("  Les commandes ont changé : « Revérifier les commandes » relance l'exécution réelle.");
+    if (COMMAND_FIELDS.has(field) && proposal.reports.length > 0)
+      say("  Les commandes ont changé : « Revérifier les commandes » relance l'exécution réelle.");
   }
 }
 
@@ -643,7 +714,10 @@ export async function runInit(opts: InitOptions = {}, deps: InitDeps = {}): Prom
   if (opts.dryRun && outputFile && outputFile === resolve(file)) {
     throw new Error("--dry-run n'écrit jamais la config de SprintSaver : choisis un autre fichier pour --output.");
   }
-  if (opts.dryRun) say("Mode --dry-run : rien n'est écrit sur GitLab ni dans la config de SprintSaver (clone de référence et worktrees jetables restent locaux).");
+  if (opts.dryRun)
+    say(
+      "Mode --dry-run : rien n'est écrit sur GitLab ni dans la config de SprintSaver (clone de référence et worktrees jetables restent locaux).",
+    );
 
   const existing = await readExisting(file, say);
   if (existing) say(`Config existante trouvée (${file}) : ses valeurs sont proposées par défaut.`);
@@ -662,13 +736,16 @@ export async function runInit(opts: InitOptions = {}, deps: InitDeps = {}): Prom
   ).trim();
   // Une URL de projet (…/groupe/projet) ferait viser une API inexistante : on retrouve l'adresse de l'instance.
   const { base: url, projectPath } = await resolveApiBase(typedUrl, deps.fetch);
-  if (url !== typedUrl.replace(/\/+$/, "")) say(`Adresse de l'instance : ${url}${projectPath ? ` (projet ${projectPath} présélectionné)` : ""}.`);
+  if (url !== typedUrl.replace(/\/+$/, ""))
+    say(`Adresse de l'instance : ${url}${projectPath ? ` (projet ${projectPath} présélectionné)` : ""}.`);
 
   const host = hostOf(url);
   const token = await ensureGlabConnection(host, {
     ...(deps.glabExec ? { exec: deps.glabExec } : {}),
     ...(deps.glabLogin ? { login: deps.glabLogin } : {}),
-    confirmLogin: opts.yes ? async () => false : () => ask.confirm({ message: `Lancer \`glab auth login --hostname ${host}\` maintenant ?`, default: true }),
+    confirmLogin: opts.yes
+      ? async () => false
+      : () => ask.confirm({ message: `Lancer \`glab auth login --hostname ${host}\` maintenant ?`, default: true }),
     say,
   });
   const rest = createGitLabRest(url, token, deps.fetch ? { fetch: deps.fetch } : undefined);
@@ -705,7 +782,10 @@ export async function runInit(opts: InitOptions = {}, deps: InitDeps = {}): Prom
   const kept = opts.yes ? (existing?.projects ?? []).filter((p) => !selected.some((s) => s.id === p.id)) : [];
 
   const triggerLabel = existing?.triggerLabel ?? "auto::ready";
-  const usedNames = reservedProjectNames(selected.map((s) => s.id), priorById);
+  const usedNames = reservedProjectNames(
+    selected.map((s) => s.id),
+    priorById,
+  );
   for (const k of kept) usedNames.add(k.name);
   const gitops = (deps.makeGitOps ?? ((t) => createGitOps({ token: t })))(token);
   const env: InitEnv = { opts, deps, ask, say, rest, gitops, existing, triggerLabel };
@@ -743,7 +823,11 @@ export async function runInit(opts: InitOptions = {}, deps: InitDeps = {}): Prom
     say("");
     say("── Identité git des commits ──");
     authorName = (
-      await ask.input({ message: "Nom de l'auteur des commits", default: existing?.git.authorName ?? user.name ?? (await gitGlobal("user.name")), required: true })
+      await ask.input({
+        message: "Nom de l'auteur des commits",
+        default: existing?.git.authorName ?? user.name ?? (await gitGlobal("user.name")),
+        required: true,
+      })
     ).trim();
     authorEmail = (
       await ask.input({
@@ -798,15 +882,25 @@ export async function runInit(opts: InitOptions = {}, deps: InitDeps = {}): Prom
     const v = c ? currentVerification(c.proposal) : undefined;
     say(`• ${p.name} — ${p.path} [${p.defaultBranch}]${c ? "" : " (inchangé)"}`);
     say(`    stack ${p.stack ?? "?"}, tests ${p.testMode}${p.testCommand ? ` : ${p.testCommand}` : ""}, CI ${p.ciSource}`);
-    if (c) say(`    commandes ${v ? (v.verdict === "passed" ? "vérifiées" : v.verdict === "baseline_red" ? "vérifiées (tests déjà rouges sur la branche par défaut)" : "cassées") : "non vérifiées"}`);
+    if (c)
+      say(
+        `    commandes ${v ? (v.verdict === "passed" ? "vérifiées" : v.verdict === "baseline_red" ? "vérifiées (tests déjà rouges sur la branche par défaut)" : "cassées") : "non vérifiées"}`,
+      );
     if (c?.proposal.prerequisites.length) say(`    prérequis : ${c.proposal.prerequisites.join(" ; ")}`);
   }
   say("");
-  if (opts.dryRun) say(outputFile ? `Config écrite dans ${outputFile} (--dry-run : config de SprintSaver inchangée).` : "Config non écrite (--dry-run).");
+  if (opts.dryRun)
+    say(outputFile ? `Config écrite dans ${outputFile} (--dry-run : config de SprintSaver inchangée).` : "Config non écrite (--dry-run).");
   else say(`Config écrite dans ${outputFile ?? file} (aucun jeton : la connexion reste gérée par glab).`);
 }
 
-async function resolveIdentity(rest: GitLabRest, opts: InitOptions, existing: Config | null, ask: Prompter, say: (s: string) => void): Promise<UserDetails> {
+async function resolveIdentity(
+  rest: GitLabRest,
+  opts: InitOptions,
+  existing: Config | null,
+  ask: Prompter,
+  say: (s: string) => void,
+): Promise<UserDetails> {
   const identity = await getUserDetails(rest);
   if (identity.kind === "personal") {
     say(`glab est connecté en tant que ${identity.user.name} (@${identity.user.username}).`);
@@ -829,7 +923,12 @@ async function resolveIdentity(rest: GitLabRest, opts: InitOptions, existing: Co
     user = found;
   } else {
     say("Les MR te seront assignées : indique ton username GitLab (le tien, pas celui du bot).");
-    user = await resolveHumanUser(rest, (def) => ask.input({ message: "Ton username GitLab", default: def, required: true }), opts.username ?? existing?.gitlab.username, say);
+    user = await resolveHumanUser(
+      rest,
+      (def) => ask.input({ message: "Ton username GitLab", default: def, required: true }),
+      opts.username ?? existing?.gitlab.username,
+      say,
+    );
   }
   say(`MR assignées à ${user.name} (@${user.username}, id ${user.id}).`);
   return user;

@@ -48,7 +48,7 @@ export const KNOWN_TOOLS: Record<string, string[][]> = {
   php: [["--version"]],
   composer: [["--version", "--no-interaction"]],
   elixir: [["--version"]],
-  erl: [["-noshell", "-eval", "io:format(\"~s~n\", [erlang:system_info(otp_release)]), halt()."]],
+  erl: [["-noshell", "-eval", 'io:format("~s~n", [erlang:system_info(otp_release)]), halt().']],
   swift: [["--version"]],
   dart: [["--version"]],
   flutter: [["--version", "--machine"]],
@@ -102,10 +102,15 @@ export function defaultProbeDeps(env: NodeJS.ProcessEnv = process.env): ProbeDep
   return {
     exec: (file, args, cwd) =>
       new Promise((resolve) => {
-        execFile(file, args, { cwd, timeout: PROBE_TIMEOUT_MS, env: { ...projectCommandEnv(env), CI: "true", NO_COLOR: "1" }, maxBuffer: 1_000_000 }, (err, stdout, stderr) => {
-          const code = err ? (typeof (err as { code?: unknown }).code === "number" ? ((err as { code: number }).code) : 1) : 0;
-          resolve({ code, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") });
-        });
+        execFile(
+          file,
+          args,
+          { cwd, timeout: PROBE_TIMEOUT_MS, env: { ...projectCommandEnv(env), CI: "true", NO_COLOR: "1" }, maxBuffer: 1_000_000 },
+          (err, stdout, stderr) => {
+            const code = err ? (typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 1) : 0;
+            resolve({ code, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") });
+          },
+        );
       }),
     pathDirs: (projectCommandEnv(env).PATH ?? "").split(delimiter).filter(Boolean),
     isExecutable: (p) => {
@@ -202,7 +207,9 @@ export async function probeToolchains(tools: string[], cwd: string, deps: ProbeD
     if (onPath.length === 0) lines.push("  absent du PATH");
     for (const [i, bin] of onPath.entries()) {
       const real = deps.realpath(bin);
-      lines.push(`  ${bin}${real !== bin ? ` → ${real}` : ""} : ${await versionOf(tool, bin, cwd, deps)}${i === 0 ? " (défaut du PATH)" : ""}`);
+      lines.push(
+        `  ${bin}${real !== bin ? ` → ${real}` : ""} : ${await versionOf(tool, bin, cwd, deps)}${i === 0 ? " (défaut du PATH)" : ""}`,
+      );
     }
     const known = new Set(onPath.map((p) => deps.realpath(p)));
     for (const bin of brewKegs(tool, deps)) {
@@ -216,7 +223,11 @@ export async function probeToolchains(tools: string[], cwd: string, deps: ProbeD
         .split("\n")
         .map((l) => l.trim())
         .filter((l) => /^\d/.test(l));
-      lines.push(jdks.length ? `  JDK connus de /usr/libexec/java_home (utilisable : JAVA_HOME=$(/usr/libexec/java_home -v <version>)) :\n${jdks.map((j) => `    ${j}`).join("\n")}` : "  /usr/libexec/java_home : aucun JDK");
+      lines.push(
+        jdks.length
+          ? `  JDK connus de /usr/libexec/java_home (utilisable : JAVA_HOME=$(/usr/libexec/java_home -v <version>)) :\n${jdks.map((j) => `    ${j}`).join("\n")}`
+          : "  /usr/libexec/java_home : aucun JDK",
+      );
     }
     sections.push(lines.join("\n"));
   }
@@ -233,12 +244,32 @@ interface ManagerProbe {
 
 export const VERSION_MANAGERS: ManagerProbe[] = [
   { name: "mise", bin: "mise", args: [["--version"], ["ls", "--installed"]], usage: "mise exec <outil>@<version> -- <commande>" },
-  { name: "asdf", bin: "asdf", args: [["--version"], ["list"]], usage: "fichier .tool-versions du dépôt, ou ASDF_<OUTIL>_VERSION=<version> <commande> via les shims" },
+  {
+    name: "asdf",
+    bin: "asdf",
+    args: [["--version"], ["list"]],
+    usage: "fichier .tool-versions du dépôt, ou ASDF_<OUTIL>_VERSION=<version> <commande> via les shims",
+  },
   { name: "fnm", bin: "fnm", args: [["--version"], ["list"]], usage: "fnm exec --using=<version> -- <commande>" },
-  { name: "volta", bin: "volta", args: [["--version"], ["list", "all", "--format", "plain"]], usage: "volta run --node <version> [--npm|--yarn|--pnpm <version>] <commande>" },
+  {
+    name: "volta",
+    bin: "volta",
+    args: [["--version"], ["list", "all", "--format", "plain"]],
+    usage: "volta run --node <version> [--npm|--yarn|--pnpm <version>] <commande>",
+  },
   { name: "nodenv", bin: "nodenv", args: [["versions", "--bare"]], usage: "NODENV_VERSION=<version> nodenv exec <commande>" },
-  { name: "pyenv", bin: "pyenv", args: [["versions", "--bare"]], usage: "PYENV_VERSION=<version> pyenv exec <commande>, ou \"$(pyenv root)/versions/<version>/bin/python\"" },
-  { name: "uv", bin: "uv", args: [["--version"], ["python", "list", "--only-installed"]], usage: "uv venv --python <version> .venv ; uv run --python <version> … (versions déjà installées)" },
+  {
+    name: "pyenv",
+    bin: "pyenv",
+    args: [["versions", "--bare"]],
+    usage: 'PYENV_VERSION=<version> pyenv exec <commande>, ou "$(pyenv root)/versions/<version>/bin/python"',
+  },
+  {
+    name: "uv",
+    bin: "uv",
+    args: [["--version"], ["python", "list", "--only-installed"]],
+    usage: "uv venv --python <version> .venv ; uv run --python <version> … (versions déjà installées)",
+  },
   { name: "rbenv", bin: "rbenv", args: [["versions", "--bare"]], usage: "RBENV_VERSION=<version> rbenv exec <commande>" },
   { name: "goenv", bin: "goenv", args: [["versions", "--bare"]], usage: "GOENV_VERSION=<version> goenv exec <commande>" },
   { name: "jenv", bin: "jenv", args: [["versions", "--bare"]], usage: "JENV_VERSION=<version> jenv exec <commande>" },
@@ -278,13 +309,16 @@ export async function listVersionManagers(cwd: string, deps: ProbeDeps = default
   const sdkman = join(deps.home, ".sdkman", "candidates");
   const candidates = deps.listDir(sdkman);
   if (candidates.length) {
-    const lines = [`sdkman (${sdkman}) — usage : JAVA_HOME="$HOME/.sdkman/candidates/java/<version>" <commande> (et de même pour les autres candidats)`];
+    const lines = [
+      `sdkman (${sdkman}) — usage : JAVA_HOME="$HOME/.sdkman/candidates/java/<version>" <commande> (et de même pour les autres candidats)`,
+    ];
     for (const c of candidates) {
       const versions = deps.listDir(join(sdkman, c)).filter((v) => v !== "current");
       if (versions.length) lines.push(`    ${c} : ${versions.join(", ")}`);
     }
     sections.push(lines.join("\n"));
   }
-  if (sections.length === 0) return "Aucun gestionnaire de versions trouvé (mise, asdf, fnm, volta, nvm, pyenv, uv, rbenv, jenv, sdkman, rustup…).";
+  if (sections.length === 0)
+    return "Aucun gestionnaire de versions trouvé (mise, asdf, fnm, volta, nvm, pyenv, uv, rbenv, jenv, sdkman, rustup…).";
   return sections.join("\n\n");
 }

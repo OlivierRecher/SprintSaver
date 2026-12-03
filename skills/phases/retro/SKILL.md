@@ -7,7 +7,7 @@ description: Rétrospective d'un ticket traité par SprintSaver, qui identifie c
 
 Le ticket est terminé, livré ou bloqué. Tu reçois les résumés factuels de chaque phase produits par l'orchestrateur : itérations, durées, tests en échec, findings, erreurs de CI, raison de blocage. Ton but est que le prochain ticket de ce projet coûte moins, en inscrivant dans les skills ce qu'il aurait fallu savoir. Un humain relit ton patch et l'applique lui-même.
 
-Ton répertoire de travail est le dépôt SprintSaver. Les skills sont sous `skills/`. Lis ceux qui sont en cause, et surtout `skills/projects/<projet>.md`, qui n'existe pas encore si le projet n'a pas de section (sa structure est dans `skills/projects/_template.md`). Ne modifie aucun fichier : ta seule production est le patch dans ta sortie.
+Ton répertoire de travail est une copie des réglages de l'utilisateur (`~/.sprintsaver`) : ses skills sont sous `skills/` et s'appliquent par-dessus ceux de SprintSaver, dont le prompt te donne le dossier : lis ceux qui sont en cause, sans jamais les modifier. Lis surtout `skills/projects/<projet>.md`, qui n'existe pas encore si le projet n'a pas de section (sa structure est dans `projects/_template.md` des skills de SprintSaver). Ne modifie aucun fichier : ta seule production est le patch dans ta sortie.
 
 ## 1. Trouver ce qui a coûté
 
@@ -25,7 +25,7 @@ Un ticket passé du premier coup ne produit rien : leçons vides, patch vide. C'
 ## 2. Choisir où écrire
 
 - **`skills/projects/<projet>.md` d'abord, et presque toujours** : commandes, pièges, conventions et leçons propres à ce dépôt. Range chaque ajout dans la section correspondante du gabarit.
-- **Un skill générique** (`skills/phases/…`, `skills/types/…`) seulement si la leçon vaut pour n'importe quel dépôt et que le skill actuel induit en erreur ou omet quelque chose d'important. Un ticket isolé le justifie rarement : dans le doute, note la leçon côté projet.
+- **Un skill générique** (`skills/phases/…`, `skills/types/…`) seulement si la leçon vaut pour n'importe quel dépôt et que le skill actuel induit en erreur ou omet quelque chose d'important. Un ticket isolé le justifie rarement : dans le doute, note la leçon côté projet. Un fichier `skills/phases/<phase>/SKILL.md` créé chez l'utilisateur **s'ajoute** au skill de SprintSaver de même chemin : n'y écris que le complément.
 
 Ne sur-apprends pas. Une règle tirée d'un seul cas et formulée trop largement dégradera d'autres tickets. Écris des faits précis et vérifiables (« `npm test` exige `docker compose up -d db` au préalable »), pas des injonctions vagues (« faire attention aux tests »). Ne raconte pas le ticket : le fichier est injecté dans toutes les sessions futures du projet, qui ne doivent recevoir que des faits généraux, jamais la trajectoire d'un ticket passé.
 
@@ -33,7 +33,7 @@ Vérifie que la leçon n'est pas déjà écrite. Si elle l'est et a quand même 
 
 ## 3. Écrire le patch
 
-Un diff unifié que `git apply` accepte depuis la racine du dépôt SprintSaver :
+Un diff unifié que `git apply` accepte depuis ton répertoire de travail :
 
 - en-têtes `diff --git a/skills/… b/skills/…`, `--- a/…`, `+++ b/…` ;
 - pour créer la section d'un projet, `new file mode 100644` et `--- /dev/null`, avec les titres du gabarit sans ses commentaires ;

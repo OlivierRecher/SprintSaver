@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { checkClaudeInChrome, checkGitLabConnection, chromeNativeHostDirs, parseGitVersion } from "../../src/cli/doctor.js";
+import {
+  checkClaudeInChrome,
+  checkCustomizations,
+  checkGitLabConnection,
+  chromeNativeHostDirs,
+  parseGitVersion,
+} from "../../src/cli/doctor.js";
 import { GlabAuthError, staticToken, type TokenProvider } from "../../src/gitlab/glab-auth.js";
 import { ConfigSchema } from "../../src/config/schema.js";
 import { createGitLabRest } from "../../src/gitlab/rest.js";
@@ -22,9 +28,14 @@ describe("checkGitLabConnection (ADR, amendements 1 et 2)", () => {
     httpUrl: `https://gitlab.example.com/grp/${name}.git`,
     status,
   });
-  const config = (projects: object[]) => ConfigSchema.parse({ gitlab: { url: "https://gitlab.example.com", username: "olivier", userId: 5 }, projects });
+  const config = (projects: object[]) =>
+    ConfigSchema.parse({ gitlab: { url: "https://gitlab.example.com", username: "olivier", userId: 5 }, projects });
 
-  function run(cfg: ReturnType<typeof config>, routes: FakeRoute[], token: TokenProvider = staticToken("glab-tok", "connexion glab (gitlab.example.com)")) {
+  function run(
+    cfg: ReturnType<typeof config>,
+    routes: FakeRoute[],
+    token: TokenProvider = staticToken("glab-tok", "connexion glab (gitlab.example.com)"),
+  ) {
     const ff = fakeFetch(routes);
     return checkGitLabConnection(cfg, token, (t) =>
       createGitLabRest("https://gitlab.example.com", t, { fetch: ff.fetch, sleep: async () => {}, retryDelayMs: 1 }),
@@ -35,7 +46,9 @@ describe("checkGitLabConnection (ADR, amendements 1 et 2)", () => {
     const notLogged: TokenProvider = {
       label: "connexion glab (gitlab.example.com)",
       get: async () => {
-        throw new GlabAuthError("glab n'est pas connecté à gitlab.example.com : lance `glab auth login --hostname gitlab.example.com`, puis relance.");
+        throw new GlabAuthError(
+          "glab n'est pas connecté à gitlab.example.com : lance `glab auth login --hostname gitlab.example.com`, puis relance.",
+        );
       },
       refresh: async () => "",
     };
@@ -98,7 +111,26 @@ describe("checkClaudeInChrome (ADR, amendement 4)", () => {
     expect(line.msg).toContain("claude --chrome");
   });
   it("désactivé : rien à vérifier", () => {
-    expect(checkClaudeInChrome(cfg({ enabled: false }), HOME, () => false)).toEqual({ level: "ok", msg: "Claude in Chrome désactivé (chrome.enabled)" });
+    expect(checkClaudeInChrome(cfg({ enabled: false }), HOME, () => false)).toEqual({
+      level: "ok",
+      msg: "Claude in Chrome désactivé (chrome.enabled)",
+    });
     expect(checkClaudeInChrome(cfg({ phases: [] }), HOME, () => false).level).toBe("ok");
+  });
+});
+
+describe("checkCustomizations", () => {
+  it("plugins actifs, plugins écartés et copies dépassées", () => {
+    const set = {
+      plugins: [{ id: "acme" }],
+      errors: [{ entry: "casse", message: "sprintsaver-plugin.yaml absent" }],
+    } as unknown as Parameters<typeof checkCustomizations>[0];
+    const lines = checkCustomizations(set, [
+      { layer: "user", rel: "phases/review/SKILL.md", mode: "replace", outdated: true },
+      { layer: "user", rel: "projects/demo.md", mode: "append", outdated: false },
+    ]);
+    expect(lines.map((l) => l.level)).toEqual(["ok", "warn", "warn"]);
+    expect(lines[1]?.msg).toContain("casse");
+    expect(lines[2]?.msg).toContain("phases/review/SKILL.md");
   });
 });

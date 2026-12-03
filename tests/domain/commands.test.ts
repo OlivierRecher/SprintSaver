@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SIGNATURE } from "../../src/domain/comments.js";
 import { helpText, optionOf, parseBudget, parseCommands, type Command } from "../../src/domain/commands.js";
 
-const commands = (body: string): Command[] =>
-  parseCommands(body).flatMap((p) => (p.ok ? [p.command] : []));
+const commands = (body: string): Command[] => parseCommands(body).flatMap((p) => (p.ok ? [p.command] : []));
 
 describe("parseCommands", () => {
   it("lit une commande en début de ligne, sans tenir compte de la casse", () => {
@@ -30,7 +29,11 @@ describe("parseCommands", () => {
   });
 
   it("plusieurs commandes dans un commentaire, dans l'ordre", () => {
-    expect(commands("/saver opus\n/saver budget 3h\n/saver plan")).toEqual([{ name: "opus" }, { name: "budget", minutes: 180 }, { name: "plan" }]);
+    expect(commands("/saver opus\n/saver budget 3h\n/saver plan")).toEqual([
+      { name: "opus" },
+      { name: "budget", minutes: 180 },
+      { name: "plan" },
+    ]);
   });
 
   it("un commentaire de l'outil (signature) ne contient jamais de commande", () => {
@@ -92,7 +95,22 @@ describe("optionOf et helpText", () => {
 
   it("l'aide liste chaque commande sans en déclencher une", () => {
     const text = helpText();
-    for (const c of ["status", "retry", "skip ci", "skip review", "plan", "go", "stop", "abort", "fix", "next", "opus", "budget", "no-chrome", "restart confirm"]) {
+    for (const c of [
+      "status",
+      "retry",
+      "skip ci",
+      "skip review",
+      "plan",
+      "go",
+      "stop",
+      "abort",
+      "fix",
+      "next",
+      "opus",
+      "budget",
+      "no-chrome",
+      "restart confirm",
+    ]) {
       expect(text).toContain(`/saver ${c}`);
     }
     expect(parseCommands(text)).toEqual([]);

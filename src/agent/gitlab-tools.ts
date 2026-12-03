@@ -77,9 +77,7 @@ export function gitlabReadTools(gitlab: GitLabApi, project: ProjectConfig) {
           issue.description.trim() || "(vide)",
           "",
           `## Commentaires (${notes.length})`,
-          ...(notes.length
-            ? notes.map((n) => `### @${n.authorUsername} — ${n.createdAt}\n${n.body.trim()}`)
-            : ["(aucun)"]),
+          ...(notes.length ? notes.map((n) => `### @${n.authorUsername} — ${n.createdAt}\n${n.body.trim()}`) : ["(aucun)"]),
         ];
         return parts.join("\n");
       }),
@@ -94,9 +92,7 @@ export function gitlabReadTools(gitlab: GitLabApi, project: ProjectConfig) {
       guarded("get_issue_closing_mrs", async () => {
         const mrs = await gitlab.closingMrs(pid, args.iid);
         if (mrs.length === 0) return `Aucune MR liée à la fermeture de #${args.iid}.`;
-        return mrs
-          .map((m) => `!${m.iid} [${m.state}${m.mergedAt ? `, mergée le ${m.mergedAt}` : ""}] ${m.title} — ${m.webUrl}`)
-          .join("\n");
+        return mrs.map((m) => `!${m.iid} [${m.state}${m.mergedAt ? `, mergée le ${m.mergedAt}` : ""}] ${m.title} — ${m.webUrl}`).join("\n");
       }),
     { annotations: { ...READ_ONLY, title: "MR qui ferment un ticket" } },
   );

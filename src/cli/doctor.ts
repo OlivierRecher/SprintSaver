@@ -14,6 +14,8 @@ import { errorMessage } from "../engine/util.js";
 import { resolveClaudeExecutable } from "../agent/claude-path.js";
 import { resolveHome } from "../git/gitops.js";
 import { existsSync } from "node:fs";
+import { loadPlugins, type PluginSet } from "../plugins/registry.js";
+import { listSkillOverrides, type SkillOverride } from "../plugins/user-skills.js";
 import { homedir } from "node:os";
 
 const exec = promisify(execFile);
@@ -62,7 +64,10 @@ export async function checkGitLabConnection(
   try {
     const id = await getUserDetails(rest);
     if (id.kind === "project") {
-      lines.push({ level: "ok", msg: `glab utilise un jeton de projet (bot) : utilisateur non comparé, MR assignées à @${config.gitlab.username}` });
+      lines.push({
+        level: "ok",
+        msg: `glab utilise un jeton de projet (bot) : utilisateur non comparé, MR assignées à @${config.gitlab.username}`,
+      });
     } else if (id.user.username !== config.gitlab.username || id.user.id !== config.gitlab.userId) {
       lines.push({
         level: "warn",
@@ -80,9 +85,15 @@ export async function checkGitLabConnection(
     try {
       const check = await checkProjectAccess(rest, p.id);
       if (!check.accessible) {
-        lines.push({ level: "fail", msg: `${p.name} : projet ${p.path} inaccessible avec la connexion glab (HTTP ${check.status ?? "?"})` });
+        lines.push({
+          level: "fail",
+          msg: `${p.name} : projet ${p.path} inaccessible avec la connexion glab (HTTP ${check.status ?? "?"})`,
+        });
       } else if (check.scopes && !check.scopes.includes("api")) {
-        lines.push({ level: "fail", msg: `${p.name} : le jeton glab n'a pas le scope « api » (scopes : ${check.scopes.join(", ") || "aucun"})` });
+        lines.push({
+          level: "fail",
+          msg: `${p.name} : le jeton glab n'a pas le scope « api » (scopes : ${check.scopes.join(", ") || "aucun"})`,
+        });
       } else if (!check.scopes) {
         lines.push({ level: "warn", msg: `${p.name} : projet accessible, scope « api » non vérifiable (connexion OAuth ?)` });
       } else {
@@ -132,6 +143,20 @@ export function checkClaudeInChrome(
   };
 }
 
+/** Plugins et skills personnalisés (ADR, amendement 9) : un plugin écarté ou une copie dépassée est un avertissement. */
+export function checkCustomizations(set: PluginSet, overrides: SkillOverride[]): DoctorLine[] {
+  const lines: DoctorLine[] = [];
+  if (set.plugins.length > 0) lines.push({ level: "ok", msg: `plugins actifs : ${set.plugins.map((p) => p.id).join(", ")}` });
+  for (const e of set.errors) lines.push({ level: "warn", msg: `plugin « ${e.entry} » écarté : ${e.message}` });
+  for (const o of overrides.filter((x) => x.outdated)) {
+    lines.push({
+      level: "warn",
+      msg: `skill ${o.rel} (${o.layer}) : l'original de SprintSaver a changé depuis la copie, compare-les et reporte ce qui t'intéresse`,
+    });
+  }
+  return lines;
+}
+
 export async function doctorCommand(opts: { smoke?: boolean } = {}): Promise<void> {
   let failed = false;
   const report = (level: Level, msg: string) => {
@@ -141,7 +166,10 @@ export async function doctorCommand(opts: { smoke?: boolean } = {}): Promise<voi
 
   // 1. Config (une ConfigError remonte jusqu'à index.ts, qui l'affiche proprement).
   const config = await loadConfig();
-  report("ok", `config valide (${paths.config()}), ${config.projects.length} projet(s) : ${config.projects.map((p) => p.name).join(", ") || "aucun"}`);
+  report(
+    "ok",
+    `config valide (${paths.config()}), ${config.projects.length} projet(s) : ${config.projects.map((p) => p.name).join(", ") || "aucun"}`,
+  );
 
   // 2. git
   try {
@@ -183,6 +211,10 @@ export async function doctorCommand(opts: { smoke?: boolean } = {}): Promise<voi
       report("warn", `${p.name} : localCheckout introuvable (${p.localCheckout}), les fichiers non versionnés ne seront pas copiés`);
     }
   }
+
+  // 4c. Plugins et skills personnalisés
+  const plugins = loadPlugins();
+  for (const line of checkCustomizations(plugins, listSkillOverrides(plugins))) report(line.level, line.msg);
 
   // 5. Pas de clé API (ADR § 2)
   if (process.env.ANTHROPIC_API_KEY) {

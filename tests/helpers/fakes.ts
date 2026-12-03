@@ -91,7 +91,11 @@ export const job = (name: string, id = 100): Job => ({
   allowFailure: false,
 });
 export const ciSuccess = (): PipelineOutcome => ({ kind: "success", pipeline: pipeline("success") });
-export const ciFailed = (jobs: Job[] = [job("unit")], id = 2): PipelineOutcome => ({ kind: "failed", pipeline: pipeline("failed", id), failedJobs: jobs });
+export const ciFailed = (jobs: Job[] = [job("unit")], id = 2): PipelineOutcome => ({
+  kind: "failed",
+  pipeline: pipeline("failed", id),
+  failedJobs: jobs,
+});
 export const ciNoRunner = (id = 7): PipelineOutcome => ({ kind: "no-runner", pipeline: pipeline("pending", id) });
 export const basePipeline = (status: Pipeline["status"]): Pipeline => pipeline(status, 99);
 
@@ -434,7 +438,9 @@ export class FakeGit implements GitOps {
     if (command.startsWith("git log")) return { exitCode: 0, output: this.branchLog, timedOut: false, durationMs: 5 };
     if (command.includes("REBASE_HEAD")) {
       const id = this.rebaseInProgress ? this.pendingStops[0]?.id : undefined;
-      return id ? { exitCode: 0, output: `${id}\n`, timedOut: false, durationMs: 5 } : { exitCode: 1, output: "", timedOut: false, durationMs: 5 };
+      return id
+        ? { exitCode: 0, output: `${id}\n`, timedOut: false, durationMs: 5 }
+        : { exitCode: 1, output: "", timedOut: false, durationMs: 5 };
     }
     return this.testResults.shift() ?? { exitCode: 0, output: "all green", timedOut: false, durationMs: 1000 };
   }
@@ -539,7 +545,10 @@ export class FakeAgent implements AgentRunner {
       case "ui-captures":
         return { captures: [], skippedReason: "", launchRecipe: "" };
       case "retro":
-        return { lessons: ["lancer les tests plus tôt"], patch: "--- a/skills/projects/demo.md\n+++ b/skills/projects/demo.md\n@@ -0,0 +1 @@\n+piège" };
+        return {
+          lessons: ["lancer les tests plus tôt"],
+          patch: "--- a/skills/projects/demo.md\n+++ b/skills/projects/demo.md\n@@ -0,0 +1 @@\n+piège",
+        };
       default:
         return fix;
     }
@@ -606,7 +615,15 @@ export const makeAgentProposal = (over: Partial<AgentProposal> = {}): AgentPropo
     blocked: { kind: "label", name: "sprintsaver::bloque", id: "" },
   },
   typeLabels: { bug: ["bug"], feature: ["feature"] },
-  toolchain: [{ tool: "python", required: "3.10", source: ".python-version, image python:3.10", available: "défaut 3.15 ; uv 3.10.22", pinnedBy: "uv venv --python 3.10" }],
+  toolchain: [
+    {
+      tool: "python",
+      required: "3.10",
+      source: ".python-version, image python:3.10",
+      available: "défaut 3.15 ; uv 3.10.22",
+      pinnedBy: "uv venv --python 3.10",
+    },
+  ],
   prerequisites: [],
   verification: { status: "passed", failingTests: [], note: "setup et tests passent" },
   explanation: "La CI et .python-version exigent Python 3.10.",

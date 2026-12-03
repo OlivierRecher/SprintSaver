@@ -26,15 +26,19 @@ function setup(routes: FakeRoute[], clock?: { t: number }) {
   const config = ConfigSchema.parse({
     gitlab: { url: "https://gitlab.example.com/", username: "me", userId: 1 },
   });
-  const api = createGitLabApi(config, {
-    fetch: ff.fetch,
-    sleep: async (ms) => {
-      sleeps.push(ms);
-      if (clock) clock.t += ms;
+  const api = createGitLabApi(
+    config,
+    {
+      fetch: ff.fetch,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        if (clock) clock.t += ms;
+      },
+      now: clock ? () => clock.t : undefined,
+      retryDelayMs: 1,
     },
-    now: clock ? () => clock.t : undefined,
-    retryDelayMs: 1,
-  }, TOKEN);
+    TOKEN,
+  );
   return { api, calls: ff.calls, sleeps };
 }
 
@@ -121,7 +125,11 @@ describe("commandes /saver : commentaires, réactions et fils de MR", () => {
   it("reactToNote : emoji sur le ticket ou la MR ; déjà posé = sans erreur, autre erreur = levée", async () => {
     const { api, calls } = setup([
       { method: "POST", path: "/projects/42/issues/1/notes/9/award_emoji", respond: { json: {} } },
-      { method: "POST", path: "/projects/42/merge_requests/5/notes/9/award_emoji", respond: { status: 404, text: "Award Emoji Name has already been taken" } },
+      {
+        method: "POST",
+        path: "/projects/42/merge_requests/5/notes/9/award_emoji",
+        respond: { status: 404, text: "Award Emoji Name has already been taken" },
+      },
       { method: "POST", path: "/projects/42/issues/2/notes/9/award_emoji", respond: { status: 403, text: "no" } },
     ]);
     await api.reactToNote({ kind: "issue", projectId: 42, iid: 1 }, 9, "white_check_mark");
@@ -140,7 +148,11 @@ describe("commandes /saver : commentaires, réactions et fils de MR", () => {
               id: "d-open",
               individual_note: false,
               notes: [
-                rawNote(1, "renomme x", { resolvable: true, resolved: false, position: { new_path: "src/a.ts", new_line: 12, old_path: "src/a.ts", old_line: null } }),
+                rawNote(1, "renomme x", {
+                  resolvable: true,
+                  resolved: false,
+                  position: { new_path: "src/a.ts", new_line: 12, old_path: "src/a.ts", old_line: null },
+                }),
                 rawNote(2, "d'accord", { resolvable: true, resolved: false }),
               ],
             },
@@ -231,7 +243,10 @@ describe("tickets", () => {
                 ],
                 headers: { "x-next-page": "2" },
               }
-            : { json: [{ id: 1, body: "a", system: false, author: { username: "al" }, created_at: "2026-01-01T00:00:00Z" }], headers: { "x-next-page": "" } },
+            : {
+                json: [{ id: 1, body: "a", system: false, author: { username: "al" }, created_at: "2026-01-01T00:00:00Z" }],
+                headers: { "x-next-page": "" },
+              },
       },
     ]);
     const notes = await api.getIssueNotes(42, 3);
@@ -245,7 +260,14 @@ describe("tickets", () => {
       { path: "/projects/42/issues/1/links", respond: { json: [{ ...rawIssue(9), project_id: 99, link_type: "relates_to" }] } },
     ]);
     const issue = await api.getIssue(42, 1);
-    expect(issue).toMatchObject({ projectId: 42, iid: 1, description: "desc", issueType: "incident", authorUsername: "alice", state: "opened" });
+    expect(issue).toMatchObject({
+      projectId: 42,
+      iid: 1,
+      description: "desc",
+      issueType: "incident",
+      authorUsername: "alice",
+      state: "opened",
+    });
     const linked = await api.getLinkedIssues(42, 1);
     expect(linked[0]).toMatchObject({ projectId: 99, iid: 9, description: "" });
   });
@@ -297,7 +319,8 @@ describe("écritures", () => {
         path: "/api/graphql",
         respond: (req) => {
           const body = req.body as { query: string; variables: Record<string, unknown> };
-          if (body.query === WORK_ITEM_ID_QUERY) return { json: { data: { project: { workItems: { nodes: [{ id: "gid://gitlab/WorkItem/77" }] } } } } };
+          if (body.query === WORK_ITEM_ID_QUERY)
+            return { json: { data: { project: { workItems: { nodes: [{ id: "gid://gitlab/WorkItem/77" }] } } } } };
           if (body.query === SET_STATUS_MUTATION) return { json: { data: { workItemUpdate: { errors, workItem: { id: "x" } } } } };
           return { status: 400 };
         },
@@ -342,16 +365,26 @@ describe("écritures", () => {
   });
 
   it("createDraftMr préfixe Draft et demande la suppression de la branche source", async () => {
-    const { api, calls } = setup([
-      { method: "POST", path: "/projects/42/merge_requests", respond: { json: { iid: 3, web_url: "u" } } },
-    ]);
-    expect(await api.createDraftMr({ projectId: 42, sourceBranch: "b", targetBranch: "main", title: "fix: x", description: "d" })).toEqual({ iid: 3, webUrl: "u" });
-    expect(calls[0]!.body).toEqual({ source_branch: "b", target_branch: "main", title: "Draft: fix: x", description: "d", remove_source_branch: true });
+    const { api, calls } = setup([{ method: "POST", path: "/projects/42/merge_requests", respond: { json: { iid: 3, web_url: "u" } } }]);
+    expect(await api.createDraftMr({ projectId: 42, sourceBranch: "b", targetBranch: "main", title: "fix: x", description: "d" })).toEqual({
+      iid: 3,
+      webUrl: "u",
+    });
+    expect(calls[0]!.body).toEqual({
+      source_branch: "b",
+      target_branch: "main",
+      title: "Draft: fix: x",
+      description: "d",
+      remove_source_branch: true,
+    });
   });
 
   it("markMrReady retire le préfixe Draft ; updateMr envoie assignee_ids", async () => {
     const { api, calls } = setup([
-      { path: "/projects/42/merge_requests/3", respond: { json: { iid: 3, web_url: "u", title: "[Draft] Draft: fix: x", state: "opened" } } },
+      {
+        path: "/projects/42/merge_requests/3",
+        respond: { json: { iid: 3, web_url: "u", title: "[Draft] Draft: fix: x", state: "opened" } },
+      },
       { method: "PUT", path: "/projects/42/merge_requests/3", respond: { json: {} } },
     ]);
     await api.markMrReady(42, 3);
@@ -368,7 +401,10 @@ describe("écritures", () => {
       {
         method: "POST",
         path: "/projects/42/uploads",
-        respond: { status: 201, json: { alt: "1-apres", url: "/uploads/abc/1-apres.png", markdown: "![1-apres](/uploads/abc/1-apres.png)" } },
+        respond: {
+          status: 201,
+          json: { alt: "1-apres", url: "/uploads/abc/1-apres.png", markdown: "![1-apres](/uploads/abc/1-apres.png)" },
+        },
       },
     ]);
     expect(await api.uploadFile(42, file)).toEqual({ url: "/uploads/abc/1-apres.png", markdown: "![1-apres](/uploads/abc/1-apres.png)" });
@@ -441,7 +477,13 @@ describe("pipelines", () => {
       ],
       { t: 0 },
     );
-    const to = await b.api.waitForPipeline({ project: project({ ciSource: "branch" }), sha: "abc", branch: "b", timeoutMs: 60_000, pollMs: 10_000 });
+    const to = await b.api.waitForPipeline({
+      project: project({ ciSource: "branch" }),
+      sha: "abc",
+      branch: "b",
+      timeoutMs: 60_000,
+      pollMs: 10_000,
+    });
     expect(to.kind).toBe("timeout");
     if (to.kind === "timeout") expect(to.pipeline?.id).toBe(5);
   });
@@ -481,7 +523,13 @@ describe("pipelines", () => {
       ],
       { t: 0 },
     );
-    const out = await api.waitForPipeline({ project: project({ ciSource: "branch" }), sha: "abc", branch: "b", timeoutMs: 600_000, pollMs: 1000 });
+    const out = await api.waitForPipeline({
+      project: project({ ciSource: "branch" }),
+      sha: "abc",
+      branch: "b",
+      timeoutMs: 600_000,
+      pollMs: 1000,
+    });
     expect(out.kind).toBe("success");
   });
 
@@ -494,7 +542,13 @@ describe("pipelines", () => {
       ],
       { t: 0 },
     );
-    const out = await api.waitForPipeline({ project: project({ ciSource: "branch" }), sha: "abc", branch: "b", timeoutMs: 60_000, pollMs: 10_000 });
+    const out = await api.waitForPipeline({
+      project: project({ ciSource: "branch" }),
+      sha: "abc",
+      branch: "b",
+      timeoutMs: 60_000,
+      pollMs: 10_000,
+    });
     expect(out.kind).toBe("timeout");
   });
 
@@ -508,7 +562,13 @@ describe("pipelines", () => {
       ],
       { t: 0 },
     );
-    const out = await api.waitForPipeline({ project: project({ ciSource: "branch" }), sha: "abc", branch: "b", timeoutMs: 600_000, pollMs: 1000 });
+    const out = await api.waitForPipeline({
+      project: project({ ciSource: "branch" }),
+      sha: "abc",
+      branch: "b",
+      timeoutMs: 600_000,
+      pollMs: 1000,
+    });
     expect(out.kind).toBe("success");
     expect(calls.some((c) => c.path === "/api/graphql")).toBe(false);
   });
@@ -516,8 +576,15 @@ describe("pipelines", () => {
   it("retryJobsAndWait : jobs relancés restés en attente faute de runner → no-runner", async () => {
     const { api } = setup(
       [
-        { method: "POST", path: "/projects/42/jobs/2/retry", respond: { json: { id: 20, name: "unit", stage: "test", status: "pending", web_url: "j20", allow_failure: false } } },
-        { path: "/projects/42/jobs/20", respond: { json: { id: 20, name: "unit", stage: "test", status: "pending", web_url: "j20", allow_failure: false } } },
+        {
+          method: "POST",
+          path: "/projects/42/jobs/2/retry",
+          respond: { json: { id: 20, name: "unit", stage: "test", status: "pending", web_url: "j20", allow_failure: false } },
+        },
+        {
+          path: "/projects/42/jobs/20",
+          respond: { json: { id: 20, name: "unit", stage: "test", status: "pending", web_url: "j20", allow_failure: false } },
+        },
         { path: "/projects/42/pipelines/10", respond: { json: pl(10, "pending") } },
         pendingJobs([true]),
       ],
@@ -560,10 +627,21 @@ describe("pipelines", () => {
   });
 
   it("pipelineFailedJobs : jobs en échec d'un pipeline donné, hors allow_failure, pipelines aval nommés comme pour le ticket", async () => {
-    const job = (id: number, name: string, extra: Record<string, unknown> = {}) => ({ id, name, stage: "test", status: "failed", web_url: `j${id}`, allow_failure: false, ...extra });
+    const job = (id: number, name: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      name,
+      stage: "test",
+      status: "failed",
+      web_url: `j${id}`,
+      allow_failure: false,
+      ...extra,
+    });
     const { api } = setup([
       { path: "/projects/42/pipelines/7/jobs", respond: { json: [job(1, "db"), job(2, "lint", { allow_failure: true })] } },
-      { path: "/projects/42/pipelines/7/bridges", respond: { json: [job(50, "child", { downstream_pipeline: { id: 77, project_id: 42 } })] } },
+      {
+        path: "/projects/42/pipelines/7/bridges",
+        respond: { json: [job(50, "child", { downstream_pipeline: { id: 77, project_id: 42 } })] },
+      },
       { path: "/projects/42/pipelines/77/jobs", respond: { json: [job(3, "edge")] } },
       { path: "/projects/42/pipelines/77/bridges", respond: { json: [] } },
     ]);
@@ -582,13 +660,34 @@ describe("lecture seule", () => {
   it("searchIssues, closingMrs, mrDiff", async () => {
     const { api, calls } = setup([
       { path: "/projects/42/issues", respond: { json: [rawIssue(1, { state: "closed" })] } },
-      { path: "/projects/42/issues/1/closed_by", respond: { json: [{ iid: 4, web_url: "m", title: "fix", state: "merged", merged_at: "2026-01-01" }] } },
+      {
+        path: "/projects/42/issues/1/closed_by",
+        respond: { json: [{ iid: 4, web_url: "m", title: "fix", state: "merged", merged_at: "2026-01-01" }] },
+      },
       {
         path: "/projects/42/merge_requests/4/diffs",
         respond: {
           json: [
-            { old_path: "a.ts", new_path: "a.ts", a_mode: "100644", b_mode: "100644", new_file: false, renamed_file: false, deleted_file: false, diff: "@@ -1 +1 @@\n-a\n+b\n" },
-            { old_path: "n.ts", new_path: "n.ts", a_mode: "0", b_mode: "100644", new_file: true, renamed_file: false, deleted_file: false, diff: "@@ -0,0 +1 @@\n+n\n" },
+            {
+              old_path: "a.ts",
+              new_path: "a.ts",
+              a_mode: "100644",
+              b_mode: "100644",
+              new_file: false,
+              renamed_file: false,
+              deleted_file: false,
+              diff: "@@ -1 +1 @@\n-a\n+b\n",
+            },
+            {
+              old_path: "n.ts",
+              new_path: "n.ts",
+              a_mode: "0",
+              b_mode: "100644",
+              new_file: true,
+              renamed_file: false,
+              deleted_file: false,
+              diff: "@@ -0,0 +1 @@\n+n\n",
+            },
           ],
         },
       },
@@ -605,7 +704,6 @@ describe("lecture seule", () => {
     expect(await api.mrDiff(42, 4, 10)).toMatch(/tronqué/);
   });
 });
-
 
 describe("correctifs relecture", () => {
   const pl = (id: number, status: string, sha = "abc", ref = "b", extra: Record<string, unknown> = {}) => ({
@@ -649,7 +747,15 @@ describe("correctifs relecture", () => {
       ],
       { t: 0 },
     );
-    const out = await a.api.waitForPipeline({ project: project(), sha: "abc", branch: "b", mrIid: 3, timeoutMs: 3_600_000, appearTimeoutMs: 60_000, pollMs: 10_000 });
+    const out = await a.api.waitForPipeline({
+      project: project(),
+      sha: "abc",
+      branch: "b",
+      mrIid: 3,
+      timeoutMs: 3_600_000,
+      appearTimeoutMs: 60_000,
+      pollMs: 10_000,
+    });
     expect(out.kind).toBe("success");
     if (out.kind === "success") expect(out.pipeline.id).toBe(7);
     const branchCall = a.calls.find((c) => c.path === "/projects/42/pipelines")!;
@@ -663,11 +769,21 @@ describe("correctifs relecture", () => {
       ],
       { t: 0 },
     );
-    expect(await b.api.waitForPipeline({ project: project(), sha: "abc", branch: "b", mrIid: 3, timeoutMs: 3_600_000, appearTimeoutMs: 60_000 })).toEqual({ kind: "none" });
+    expect(
+      await b.api.waitForPipeline({ project: project(), sha: "abc", branch: "b", mrIid: 3, timeoutMs: 3_600_000, appearTimeoutMs: 60_000 }),
+    ).toEqual({ kind: "none" });
   });
 
   it("remonte les jobs en échec des pipelines aval (bridges), avec leur projet ; relance et log dans ce projet", async () => {
-    const job = (id: number, name: string, extra: Record<string, unknown> = {}) => ({ id, name, stage: "test", status: "failed", web_url: `j${id}`, allow_failure: false, ...extra });
+    const job = (id: number, name: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      name,
+      stage: "test",
+      status: "failed",
+      web_url: `j${id}`,
+      allow_failure: false,
+      ...extra,
+    });
     const { api, calls } = setup(
       [
         { path: "/projects/42/merge_requests/3/pipelines", respond: { json: [pl(10, "failed")] } },
@@ -705,7 +821,13 @@ describe("correctifs relecture", () => {
     ]);
     expect(calls.find((c) => c.path.endsWith("/10/bridges"))!.query.getAll("scope[]")).toEqual(["failed"]);
 
-    const retry = await api.retryJobsAndWait({ project: project(), pipeline: out.pipeline, jobs: [jobs[2]!], timeoutMs: 600_000, pollMs: 1000 });
+    const retry = await api.retryJobsAndWait({
+      project: project(),
+      pipeline: out.pipeline,
+      jobs: [jobs[2]!],
+      timeoutMs: 600_000,
+      pollMs: 1000,
+    });
     if (retry.kind !== "failed") throw new Error(retry.kind);
     expect(retry.failedJobs).toEqual([expect.objectContaining({ id: 30, name: "deploy › e2e", projectId: 99 })]);
     const retried = retry.failedJobs[0] as ProjectJob;
@@ -717,8 +839,17 @@ describe("correctifs relecture", () => {
     const jobStatuses = ["pending", "running", "success"];
     const { api } = setup(
       [
-        { method: "POST", path: "/projects/42/jobs/2/retry", respond: { json: { id: 20, name: "unit", stage: "test", status: "pending", web_url: "j20", allow_failure: false } } },
-        { path: "/projects/42/jobs/20", respond: () => ({ json: { id: 20, name: "unit", stage: "test", status: jobStatuses.shift() ?? "success", web_url: "j20", allow_failure: false } }) },
+        {
+          method: "POST",
+          path: "/projects/42/jobs/2/retry",
+          respond: { json: { id: 20, name: "unit", stage: "test", status: "pending", web_url: "j20", allow_failure: false } },
+        },
+        {
+          path: "/projects/42/jobs/20",
+          respond: () => ({
+            json: { id: 20, name: "unit", stage: "test", status: jobStatuses.shift() ?? "success", web_url: "j20", allow_failure: false },
+          }),
+        },
         { path: "/projects/42/pipelines/10", respond: () => ({ json: pl(10, pipelineStatuses.shift() ?? "success") }) },
       ],
       { t: 0 },
@@ -738,8 +869,15 @@ describe("correctifs relecture", () => {
     const clock = { t: 0 };
     const { api } = setup(
       [
-        { method: "POST", path: "/projects/42/jobs/2/retry", respond: { json: { id: 20, name: "unit", stage: "test", status: "pending", web_url: "j20", allow_failure: false } } },
-        { path: "/projects/42/jobs/20", respond: { json: { id: 20, name: "unit", stage: "test", status: "success", web_url: "j20", allow_failure: false } } },
+        {
+          method: "POST",
+          path: "/projects/42/jobs/2/retry",
+          respond: { json: { id: 20, name: "unit", stage: "test", status: "pending", web_url: "j20", allow_failure: false } },
+        },
+        {
+          path: "/projects/42/jobs/20",
+          respond: { json: { id: 20, name: "unit", stage: "test", status: "success", web_url: "j20", allow_failure: false } },
+        },
         { path: "/projects/42/pipelines/10", respond: { json: pl(10, "failed") } },
         { path: "/projects/42/pipelines/10/jobs", respond: { json: [] } },
         { path: "/projects/42/pipelines/10/bridges", respond: { json: [] } },
@@ -761,42 +899,59 @@ describe("correctifs relecture", () => {
     const config = ConfigSchema.parse({ gitlab: { url: "https://gitlab.example.com/", username: "me", userId: 1 } });
     const netErr = (code: string) => Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error(code), { code }) });
     let calls = 0;
-    const refused = createGitLabApi(config, {
-      fetch: async () => {
-        if (++calls === 1) throw netErr("ECONNREFUSED");
-        return new Response("{}", { status: 201 });
+    const refused = createGitLabApi(
+      config,
+      {
+        fetch: async () => {
+          if (++calls === 1) throw netErr("ECONNREFUSED");
+          return new Response("{}", { status: 201 });
+        },
+        sleep: async () => {},
+        retryDelayMs: 1,
       },
-      sleep: async () => {},
-      retryDelayMs: 1,
-    }, TOKEN);
+      TOKEN,
+    );
     await refused.comment(42, 1, "hi");
     expect(calls).toBe(2);
 
     calls = 0;
-    const reset = createGitLabApi(config, {
-      fetch: async () => {
-        calls++;
-        throw netErr("ECONNRESET");
+    const reset = createGitLabApi(
+      config,
+      {
+        fetch: async () => {
+          calls++;
+          throw netErr("ECONNRESET");
+        },
+        sleep: async () => {},
+        retryDelayMs: 1,
       },
-      sleep: async () => {},
-      retryDelayMs: 1,
-    }, TOKEN);
+      TOKEN,
+    );
     await expect(reset.comment(42, 1, "hi")).rejects.toThrow(/ECONNRESET/);
     expect(calls).toBe(1);
   });
 
   it("createDraftMr : en cas d'erreur (409…), renvoie la MR ouverte existante pour la branche, sinon propage", async () => {
     const { api } = setup([
-      { method: "POST", path: "/projects/42/merge_requests", respond: { status: 409, json: { message: ["Another open merge request already exists"] } } },
+      {
+        method: "POST",
+        path: "/projects/42/merge_requests",
+        respond: { status: 409, json: { message: ["Another open merge request already exists"] } },
+      },
       { path: "/projects/42/merge_requests", respond: { json: [{ iid: 8, web_url: "w" }] } },
     ]);
-    expect(await api.createDraftMr({ projectId: 42, sourceBranch: "b", targetBranch: "main", title: "x", description: "d" })).toEqual({ iid: 8, webUrl: "w" });
+    expect(await api.createDraftMr({ projectId: 42, sourceBranch: "b", targetBranch: "main", title: "x", description: "d" })).toEqual({
+      iid: 8,
+      webUrl: "w",
+    });
 
     const none = setup([
       { method: "POST", path: "/projects/42/merge_requests", respond: { status: 409 } },
       { path: "/projects/42/merge_requests", respond: { json: [] } },
     ]);
-    await expect(none.api.createDraftMr({ projectId: 42, sourceBranch: "b", targetBranch: "main", title: "x", description: "d" })).rejects.toThrow(/409/);
+    await expect(
+      none.api.createDraftMr({ projectId: 42, sourceBranch: "b", targetBranch: "main", title: "x", description: "d" }),
+    ).rejects.toThrow(/409/);
   });
 
   it("downloadImagesDetailed renvoie les échecs avec leur statut", async () => {
@@ -808,7 +963,11 @@ describe("correctifs relecture", () => {
         { path: `/projects/42/uploads/${s1}/ok.png`, respond: { bytes: new Uint8Array([9]) } },
         { path: `/projects/42/uploads/${s2}/denied.png`, respond: { status: 403 } },
       ]);
-      const res = await (api as GitLabApiImpl).downloadImagesDetailed(project(), [`![a](/uploads/${s1}/ok.png) ![b](/uploads/${s2}/denied.png)`], dir);
+      const res = await (api as GitLabApiImpl).downloadImagesDetailed(
+        project(),
+        [`![a](/uploads/${s1}/ok.png) ![b](/uploads/${s2}/denied.png)`],
+        dir,
+      );
       expect(res.saved).toHaveLength(1);
       expect(res.failed).toEqual([{ url: `/uploads/${s2}/denied.png`, status: 403 }]);
       expect(await api.downloadImages(project(), [`![b](/uploads/${s2}/denied.png)`], dir)).toEqual([]);

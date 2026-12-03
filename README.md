@@ -4,7 +4,7 @@ SprintSaver surveille des projets GitLab et prend en charge les tickets étiquet
 
 Le travail d'ingénierie est confié à des sessions Claude (Claude Agent SDK), une par phase. Chaque session est guidée par les skills de `skills/`. L'orchestration (statuts, boucles, plafonds, git, GitLab) est du code déterministe.
 
-Décisions d'architecture : [docs/adr/0001-architecture-sprintsaver-v1.md](docs/adr/0001-architecture-sprintsaver-v1.md).
+Découvrir le code : [docs/architecture.md](docs/architecture.md). Décisions et leurs raisons : [docs/adr/0001-architecture-sprintsaver-v1.md](docs/adr/0001-architecture-sprintsaver-v1.md).
 
 ## Prérequis
 
@@ -74,7 +74,8 @@ Git ≥ 2.30 est requis (`--force-if-includes`).
 | `sprintsaver watch` | Boucle continue : interroge GitLab toutes les 2 min et traite un ticket à la fois. Un premier Ctrl+C arrête après la phase en cours, un second quitte immédiatement. |
 | `sprintsaver run <projet>#<iid>` | Traite tout de suite ce ticket, qu'il ait le label ou non. Utile pour mettre au point les skills. |
 | `sprintsaver status` | Affiche le ticket en cours, les tickets bloqués (avec la raison), les livraisons récentes et la file d'attente. |
-| `sprintsaver doctor [--smoke]` | Vérifie la config, git, glab et sa connexion à chaque projet, et Claude Code. Avec `--smoke`, lance une mini-session Claude. |
+| `sprintsaver doctor [--smoke]` | Vérifie la config, git, glab et sa connexion à chaque projet, Claude Code et les plugins. Avec `--smoke`, lance une mini-session Claude. |
+| `sprintsaver config \| plugin \| skills \| skill` | Personnaliser : voir plus bas. |
 
 ### Cycle de vie d'un ticket
 
@@ -117,22 +118,48 @@ Un commentaire de statut, mis à jour en place sur le ticket, montre l'avancemen
 | `worktrees/<projet>-<iid>` | Worktrees en cours ou bloqués (`<projet>-<iid>.avant` : version de base, le temps des captures d'écran) |
 | `runs/<projet>-<iid>/` | Transcripts des sessions (purgés après 30 jours), `summaries.jsonl`, `retro.md`, `retro.patch` |
 | `sprintsaver.log` | Journal |
+| `skills/` | Tes skills : compléments ou remplacements de ceux de SprintSaver, skills projet |
+| `plugins/<id>/` | Plugins installés |
 
-## Améliorer les skills
+## Personnaliser
 
-- `skills/phases/<phase>/SKILL.md` : méthode de chaque phase.
-- `skills/types/{bug,feature}/SKILL.md` : spécificités par type de ticket.
-- `skills/projects/<projet>.md` : connaissances propres à un projet, dont la façon de lancer l'application pour les captures d'écran (section « Captures d'écran »).
+Tout se règle dans `~/.sprintsaver/`, sans toucher au code de SprintSaver (ADR, amendement 9). Le plus simple : `sprintsaver skill --install`, puis demande à Claude Code ce que tu veux (« ajoute un lint avant la review », « coupe les captures sur ce projet »). Ce skill lui apprend tout ce qui suit.
 
-Les captures avant/après se coupent avec `screenshots.enabled: false` dans la config. Elles demandent un navigateur headless sur le poste : Playwright dans les dépendances du dépôt, ou Google Chrome.
+| Je veux… | Comment |
+|---|---|
+| changer un réglage (plafond, modèle, option) | `config.yaml` ; toutes les clés commentées : `sprintsaver config default` ; vérifier : `sprintsaver config check` |
+| apprendre un fait durable sur un projet | `~/.sprintsaver/skills/projects/<projet>.md` (gabarit : `skills/projects/_template.md`) |
+| compléter la méthode d'une phase | un fichier au même chemin dans `~/.sprintsaver/skills/` (ex. `phases/review/SKILL.md`) s'ajoute au skill de SprintSaver |
+| la réécrire | `sprintsaver skills eject phases/review`, puis modifie la copie |
+| faire passer une commande avant la review | un plugin avec des `checks` |
+| ajouter un angle de review (sécurité…) | un plugin avec des `reviewers` |
+| réagir à un ticket pris, bloqué, livré | un plugin avec des `events` |
 
-Après chaque ticket, la rétro (désactivable avec `retro.enabled: false`) propose un patch dans `~/.sprintsaver/runs/<projet>-<iid>/retro.patch`. Relis-le, puis applique-le depuis ce dépôt :
+**Plugins.** Un plugin est un dossier `~/.sprintsaver/plugins/<id>/` avec un manifeste `sprintsaver-plugin.yaml` :
 
-```bash
-git apply ~/.sprintsaver/runs/<projet>-<iid>/retro.patch
+```yaml
+id: acme.qualite
+projects: [boutique]          # facultatif : tous les projets sinon
+checks:                       # après la commande de test ; un échec part en correction
+  - name: lint
+    run: npm run lint
+reviewers:                    # une session de review de plus, guidée par ce skill
+  - name: sécurité
+    skill: reviewers/securite.md
+events:                       # l'événement arrive en JSON sur l'entrée standard ; ne bloque jamais
+  - on: ticket.delivered      # ticket.picked, ticket.blocked, ticket.delivered, mr.reworked
+    run: ./notifier.sh
 ```
 
-Les skills sont au format SKILL.md de Claude Code : tu peux aussi les tester à la main dans une session interactive.
+`sprintsaver plugin new <id>` crée ce squelette commenté, `plugin link <dossier>` lie un plugin en cours d'écriture, `plugin install <url git>` installe après avoir montré chaque commande, `plugin list` et `plugin remove <id>`. Un plugin peut aussi apporter des skills dans son dossier `skills/`. Les plugins tournent avec tes droits, sans sandbox : n'installe que ceux dont tu as lu les commandes.
+
+**Rétro.** Après chaque ticket, la rétro (désactivable avec `retro.enabled: false`) peut proposer un patch sur tes skills dans `~/.sprintsaver/runs/<projet>-<iid>/retro.patch`. Relis-le, puis :
+
+```bash
+sprintsaver skills apply ~/.sprintsaver/runs/<projet>-<iid>/retro.patch
+```
+
+`sprintsaver skills list` montre ce que tu as personnalisé ; `doctor` signale une copie dont l'original a changé depuis. Les captures avant/après se coupent avec `screenshots.enabled: false` ; elles demandent un navigateur headless sur le poste (Playwright dans les dépendances du dépôt, ou Google Chrome).
 
 ## Développement
 

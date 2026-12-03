@@ -246,9 +246,7 @@ export class GitLabApiImpl implements GitLabApi {
       for (const issue of issues) {
         let labeledAt = issue.created_at;
         try {
-          const events = await this.rest.paginate<RawLabelEvent>(
-            `${this.issuePath(project.id, issue.iid)}/resource_label_events`,
-          );
+          const events = await this.rest.paginate<RawLabelEvent>(`${this.issuePath(project.id, issue.iid)}/resource_label_events`);
           const adds = events.filter((e) => e.action === "add" && e.label?.name === label);
           const last = adds.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id).at(-1);
           if (last) labeledAt = last.created_at;
@@ -258,10 +256,7 @@ export class GitLabApiImpl implements GitLabApi {
         queued.push({ project, projectId: project.id, iid: issue.iid, title: issue.title, labeledAt });
       }
     }
-    queued.sort(
-      (a, b) =>
-        Date.parse(a.labeledAt) - Date.parse(b.labeledAt) || a.projectId - b.projectId || a.iid - b.iid,
-    );
+    queued.sort((a, b) => Date.parse(a.labeledAt) - Date.parse(b.labeledAt) || a.projectId - b.projectId || a.iid - b.iid);
     return queued.map(({ project, iid, title, labeledAt }) => ({ project, iid, title, labeledAt }));
   }
 
@@ -452,11 +447,7 @@ export class GitLabApiImpl implements GitLabApi {
     }
   }
 
-  async updateMr(
-    projectId: number,
-    mrIid: number,
-    patch: { title?: string; description?: string; assigneeIds?: number[] },
-  ): Promise<void> {
+  async updateMr(projectId: number, mrIid: number, patch: { title?: string; description?: string; assigneeIds?: number[] }): Promise<void> {
     const body: Record<string, unknown> = {};
     if (patch.title !== undefined) body.title = patch.title;
     if (patch.description !== undefined) body.description = patch.description;
@@ -499,10 +490,7 @@ export class GitLabApiImpl implements GitLabApi {
     parents: Map<string, string[]>,
   ): Promise<RawPipeline | undefined> {
     if (project.ciSource === "merge_request" && mrIid !== undefined) {
-      const list = await this.rest.get<RawPipeline[]>(
-        `/projects/${pid(project.id)}/merge_requests/${mrIid}/pipelines`,
-        { per_page: 50 },
-      );
+      const list = await this.rest.get<RawPipeline[]>(`/projects/${pid(project.id)}/merge_requests/${mrIid}/pipelines`, { per_page: 50 });
       const exact = list.find((p) => p.sha === sha);
       if (exact) return exact;
       const candidates = list
@@ -594,12 +582,7 @@ export class GitLabApiImpl implements GitLabApi {
   }
 
   /** Poll un pipeline connu jusqu'à statut final, attente sans runner ou deadline. */
-  private async pollPipeline(
-    project: ProjectConfig,
-    initial: RawPipeline,
-    deadline: number,
-    pollMs: number,
-  ): Promise<PipelineOutcome> {
+  private async pollPipeline(project: ProjectConfig, initial: RawPipeline, deadline: number, pollMs: number): Promise<PipelineOutcome> {
     let current = initial;
     for (;;) {
       if (isFinalStatus(current.status)) return this.outcomeFor(project.id, current);
@@ -745,12 +728,7 @@ export class GitLabApiImpl implements GitLabApi {
 
   // --- Lecture seule (MCP) ---------------------------------------------------
 
-  async searchIssues(
-    projectId: number,
-    query: string,
-    state: "opened" | "closed" | "all",
-    limit = 5,
-  ): Promise<IssueSummary[]> {
+  async searchIssues(projectId: number, query: string, state: "opened" | "closed" | "all", limit = 5): Promise<IssueSummary[]> {
     const issues = await this.rest.get<RawIssue[]>(`/projects/${pid(projectId)}/issues`, {
       search: query,
       state: state === "all" ? undefined : state,

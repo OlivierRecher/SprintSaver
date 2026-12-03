@@ -3,16 +3,9 @@ import { lineDiff } from "../../src/domain/line-diff.js";
 
 describe("lineDiff", () => {
   it("garde les lignes communes et marque les retraits puis les ajouts", () => {
-    const before = ['{', '  "total": 12.3', '  "items": 2', '}'].join("\n");
-    const after = ['{', '  "total": 12.30', '  "currency": "EUR"', '  "items": 2', '}'].join("\n");
-    expect(lineDiff(before, after)).toEqual([
-      " {",
-      '-  "total": 12.3',
-      '+  "total": 12.30',
-      '+  "currency": "EUR"',
-      '   "items": 2',
-      " }",
-    ]);
+    const before = ["{", '  "total": 12.3', '  "items": 2', "}"].join("\n");
+    const after = ["{", '  "total": 12.30', '  "currency": "EUR"', '  "items": 2', "}"].join("\n");
+    expect(lineDiff(before, after)).toEqual([" {", '-  "total": 12.3', '+  "total": 12.30', '+  "currency": "EUR"', '   "items": 2', " }"]);
   });
 
   it("ajout pur, suppression pure, textes vides", () => {

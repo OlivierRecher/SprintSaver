@@ -78,7 +78,7 @@ export function optionOf(command: Command): TicketOptions | null {
 /** « 4h », « 90m », « 2 » (heures) → minutes ; null si illisible ou nul. */
 export function parseBudget(text: string): number | null {
   const m = /^(\d+(?:[.,]\d+)?)\s*(h|heures?|m|min|minutes?)?$/i.exec(text.trim());
-  if (!m || !m[1]) return null;
+  if (!m?.[1]) return null;
   const value = Number(m[1].replace(",", "."));
   const unit = (m[2] ?? "h").toLowerCase();
   const minutes = Math.round(unit.startsWith("m") ? value : value * 60);

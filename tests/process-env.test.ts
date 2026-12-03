@@ -44,7 +44,13 @@ describe("environnement des commandes du projet", () => {
     expect(env.NODE).toBeUndefined();
     expect(env.COLOR).toBeUndefined();
     expect(env.PATH).toBe("/Users/me/.local/bin:/opt/homebrew/bin:/usr/bin:/bin");
-    expect(env).toMatchObject({ HOME: "/Users/me", SHELL: "/bin/zsh", NVM_DIR: "/Users/me/.nvm", NPM_CONFIG_REGISTRY: "https://registry.example.com", EDITOR: "vim" });
+    expect(env).toMatchObject({
+      HOME: "/Users/me",
+      SHELL: "/bin/zsh",
+      NVM_DIR: "/Users/me/.nvm",
+      NPM_CONFIG_REGISTRY: "https://registry.example.com",
+      EDITOR: "vim",
+    });
   });
 
   it("lancé par le binaire global : environnement identique à celui obtenu sous npm run", () => {
@@ -69,6 +75,8 @@ describe("environnement des commandes du projet", () => {
   });
 
   it("cleanPath sans paquet connu ne retire que node-gyp-bin", () => {
-    expect(cleanPath("/a/node_modules/.bin:/x/@npmcli/run-script/lib/node-gyp-bin:/usr/bin", { npm_lifecycle_event: "x" })).toBe("/a/node_modules/.bin:/usr/bin");
+    expect(cleanPath("/a/node_modules/.bin:/x/@npmcli/run-script/lib/node-gyp-bin:/usr/bin", { npm_lifecycle_event: "x" })).toBe(
+      "/a/node_modules/.bin:/usr/bin",
+    );
   });
 });

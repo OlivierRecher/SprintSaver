@@ -62,3 +62,13 @@ export function projectCommandEnv(base: NodeJS.ProcessEnv = process.env): Record
   if (script && env.PATH) env.PATH = cleanPath(env.PATH, base);
   return env;
 }
+
+/**
+ * Ajoute `dir` à `GIT_CEILING_DIRECTORIES` : git ne remonte plus dans `dir` ni au-dessus pour chercher un dépôt.
+ * Sans cela, si `~` est un dépôt (dotfiles versionnés), `git apply` lancé sous `~/.sprintsaver` lit les chemins du
+ * patch depuis la racine de ce dépôt et ignore sans rien dire ceux qui sortent du dossier courant.
+ */
+export function withGitCeiling(env: Record<string, string>, dir: string): Record<string, string> {
+  const current = env.GIT_CEILING_DIRECTORIES;
+  return { ...env, GIT_CEILING_DIRECTORIES: current ? `${current}:${dir}` : dir };
+}

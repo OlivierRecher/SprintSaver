@@ -70,11 +70,11 @@ export function statusNoteBody(input: StatusNoteInput): string {
       : delivered
         ? [codeSpan("/saver fix")]
         : [codeSpan("/saver stop"), codeSpan("/saver status")];
-  return [
+  return `${[
     `**SprintSaver** · ${headline}`,
     cells.join(" · "),
     facts.join(" · "),
     `<sub>${hints.join(" · ")} · ${oneLine(state.branch)}</sub>`,
     SIGNATURE,
-  ].join("\n\n") + "\n";
+  ].join("\n\n")}\n`;
 }

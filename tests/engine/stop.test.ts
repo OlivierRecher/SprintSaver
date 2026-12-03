@@ -68,7 +68,13 @@ describe("installStopHandler", () => {
     const written: string[] = [];
     const order: string[] = [];
     const stop = installStopHandler(
-      { ...f.proc, exit: ((code?: number) => { order.push(`exit:${code}`); f.proc.exit(code); }) as never },
+      {
+        ...f.proc,
+        exit: ((code?: number) => {
+          order.push(`exit:${code}`);
+          f.proc.exit(code);
+        }) as never,
+      },
       {
         write: (m) => written.push(m),
         killChildren: () => order.push("kill"),

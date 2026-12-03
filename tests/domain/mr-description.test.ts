@@ -91,7 +91,9 @@ describe("renderMrDescription", () => {
         proofs: [],
       }),
     );
-    expect(md).toContain("## Critères : 0/1 prouvés\n- [ ] A — à vérifier à la main : raison non précisée\n- [ ] B — non prouvé : aucun test ne le prouve");
+    expect(md).toContain(
+      "## Critères : 0/1 prouvés\n- [ ] A — à vérifier à la main : raison non précisée\n- [ ] B — non prouvé : aucun test ne le prouve",
+    );
   });
 
   it("indique l'absence de critères", () => {
@@ -126,7 +128,11 @@ describe("renderMrDescription", () => {
 
   it("à vérifier, en tête : CI acceptée, CI non exécutée, jobs instables", () => {
     const md = renderMrDescription(
-      input({ ciAccepted: true, ciNoRunnerPipelineUrl: "https://gitlab.example.com/g/p/-/pipelines/7", flakyJobs: ["test:e2e", "test:e2e", "lint"] }),
+      input({
+        ciAccepted: true,
+        ciNoRunnerPipelineUrl: "https://gitlab.example.com/g/p/-/pipelines/7",
+        flakyJobs: ["test:e2e", "test:e2e", "lint"],
+      }),
     );
     expect(md).toContain(
       [
@@ -175,7 +181,12 @@ describe("avant / après", () => {
     const md = renderMrDescription(
       input({
         captures: [
-          { label: "Panier avec remise", beforeMarkdown: "![a](/uploads/s1/1-avant.png)", afterMarkdown: "![b](/uploads/s2/1-apres.png)", note: "Le total apparaît sous la liste." },
+          {
+            label: "Panier avec remise",
+            beforeMarkdown: "![a](/uploads/s1/1-avant.png)",
+            afterMarkdown: "![b](/uploads/s2/1-apres.png)",
+            note: "Le total apparaît sous la liste.",
+          },
           { label: "Nouvel écran", afterMarkdown: "![c](/uploads/s3/2-apres.png)", note: "" },
         ],
       }),

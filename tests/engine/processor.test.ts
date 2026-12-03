@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AgentRunError, ProjectCommandError, type TicketState } from "../../src/contracts.js";
+import { AgentRunError, ProjectCommandError, type Extensions, type TicketEvent, type TicketState } from "../../src/contracts.js";
 import type { Config, ProjectConfig } from "../../src/config/schema.js";
 import { paths } from "../../src/config/paths.js";
 import { createTicketProcessor, InvalidRunOption, mrTitle } from "../../src/engine/processor.js";
@@ -49,7 +49,9 @@ interface Harness {
   run: (opts?: { manual?: boolean; acceptCi?: boolean }) => Promise<TicketState>;
 }
 
-function harness(opts: { config?: Partial<Config>; project?: Partial<ProjectConfig>; commandStore?: MemoryCommandStore } = {}): Harness {
+function harness(
+  opts: { config?: Partial<Config>; project?: Partial<ProjectConfig>; commandStore?: MemoryCommandStore; extensions?: Extensions } = {},
+): Harness {
   const log = new CallLog();
   const gitlab = new FakeGitLab(log);
   const git = new FakeGit(log);
@@ -59,7 +61,7 @@ function harness(opts: { config?: Partial<Config>; project?: Partial<ProjectConf
   const project = makeProject(opts.project);
   const config = makeConfig(opts.config, project);
   const clock = { now: new Date("2026-11-23T10:00:00Z") };
-  const skillsRepoRoot = join(home, "tool");
+  const userHome = join(home, "user");
   const processor = createTicketProcessor({
     config,
     gitlab,
@@ -68,8 +70,9 @@ function harness(opts: { config?: Partial<Config>; project?: Partial<ProjectConf
     store,
     recorder,
     now: () => clock.now,
-    skillsRepoRoot,
+    userHome,
     commandStore: opts.commandStore,
+    extensions: opts.extensions,
   });
   return {
     log,
@@ -204,7 +207,18 @@ describe("parcours nominal", () => {
     expect(state.tests).toHaveLength(2);
     expect(state.nits).toHaveLength(1);
     expect(state.pickupCommented).toBe(true);
-    for (const phase of ["picked", "prepared", "analysed", "tests_written", "implemented", "tests_green", "reviewed", "pushed", "ci_green", "finalized"]) {
+    for (const phase of [
+      "picked",
+      "prepared",
+      "analysed",
+      "tests_written",
+      "implemented",
+      "tests_green",
+      "reviewed",
+      "pushed",
+      "ci_green",
+      "finalized",
+    ]) {
       expect(h.store.savedPhases).toContain(phase);
     }
 
@@ -213,7 +227,8 @@ describe("parcours nominal", () => {
       expect.arrayContaining(["analyse", "tests-local", "review", "ci", "mr-writeup", "retro"]),
     );
     const retroReq = h.agent.requests.find((r) => r.phase === "retro")!;
-    expect(retroReq.worktreePath).toBe(join(home, "tool"));
+    // Copie des skills de l'utilisateur dans le dossier du run : la session ne peut pas écrire dans ~/.sprintsaver.
+    expect(retroReq.worktreePath).toBe(join(paths.run(KEY), "retro-skills"));
     expect(retroReq.prompt).toContain("Projet : demo");
     expect(readFileSync(join(paths.run(KEY), "retro.md"), "utf8")).toContain("lancer les tests plus tôt");
     expect(readFileSync(join(paths.run(KEY), "retro.patch"), "utf8")).toContain("skills/projects/demo.md");
@@ -323,7 +338,10 @@ describe("boucles", () => {
   it("review avec un bloquant puis OK", async () => {
     const h = harness();
     h.agent.on("review", [
-      { findings: [{ severity: "blocking", category: "bug", file: "src/cart.ts", line: 3, description: "division par zéro" }], summary: "" },
+      {
+        findings: [{ severity: "blocking", category: "bug", file: "src/cart.ts", line: 3, description: "division par zéro" }],
+        summary: "",
+      },
       { findings: [], summary: "ok" },
     ]);
     const state = await h.run();
@@ -350,8 +368,18 @@ describe("boucles", () => {
   it("critère non prouvé : devient un finding bloquant puis review-fix", async () => {
     const h = harness();
     h.agent.on("verify-criteria", [
-      { proofs: [{ index: 0, proven: true, tests: ["t"], reason: "ok" }, { index: 1, proven: false, tests: [], reason: "n'asserte pas l'arrondi" }] },
-      { proofs: [{ index: 0, proven: true, tests: ["t"], reason: "ok" }, { index: 1, proven: true, tests: ["t2"], reason: "ok" }] },
+      {
+        proofs: [
+          { index: 0, proven: true, tests: ["t"], reason: "ok" },
+          { index: 1, proven: false, tests: [], reason: "n'asserte pas l'arrondi" },
+        ],
+      },
+      {
+        proofs: [
+          { index: 0, proven: true, tests: ["t"], reason: "ok" },
+          { index: 1, proven: true, tests: ["t2"], reason: "ok" },
+        ],
+      },
     ]);
     const state = await h.run();
     expect(state.phase).toBe("finalized");
@@ -410,7 +438,7 @@ describe("CI", () => {
     h.gitlab.pipelineOutcomes = [ciFailed([job("db", 41), job("app", 42)])];
     h.gitlab.base = basePipeline("failed");
     h.gitlab.baseFailedJobs = [job("db", 900), job("edge-functions", 901)];
-    h.gitlab.jobLogs.set(41, "$ psql -f schema.sql\nERROR: relation \"events\" does not exist\nJob failed: exit code 1");
+    h.gitlab.jobLogs.set(41, '$ psql -f schema.sql\nERROR: relation "events" does not exist\nJob failed: exit code 1');
     const state = await h.run();
     expect(state.phase).toBe("blocked");
     expect(state.blockedReason).toMatch(/CI de main cassée/);
@@ -631,7 +659,10 @@ describe("run --accept-ci", () => {
     expect(state.blockedByCi).toBeUndefined();
     expect(h.agent.phases().slice(phasesBefore)).toEqual(["mr-writeup", "retro"]);
     expect(h.log.count("gitlab.waitForPipeline")).toBe(waitsBefore);
-    const description = h.gitlab.mrUpdates.map((u) => u.patch.description).filter(Boolean).at(-1)!;
+    const description = h.gitlab.mrUpdates
+      .map((u) => u.patch.description)
+      .filter(Boolean)
+      .at(-1)!;
     expect(description).toContain("**CI rouge acceptée manuellement**");
     expect(h.gitlab.comments.at(-1)).toContain("**MR prête à relire**");
   });
@@ -656,7 +687,9 @@ describe("run --accept-ci", () => {
       throw new Error("setup KO");
     };
     expect((await h.run()).phase).toBe("blocked");
-    await expect(h.run({ manual: true, acceptCi: true })).rejects.toThrow(/--accept-ci ne s'applique qu'à un ticket arrêté ou bloqué pendant la CI/);
+    await expect(h.run({ manual: true, acceptCi: true })).rejects.toThrow(
+      /--accept-ci ne s'applique qu'à un ticket arrêté ou bloqué pendant la CI/,
+    );
   });
 
   it("une reprise normale d'un ticket bloqué par la CI repart de l'analyse, sans acceptation", async () => {
@@ -730,7 +763,15 @@ describe("CI et reprise (push avant attente, pipeline introuvable)", () => {
     const saved = await stateAt("pushed");
     const h = harness({ config: { retro: { enabled: false } } });
     // Crash entre le commit fix(ci) et la fin de la review du delta : reviewedSha est l'ancien HEAD.
-    await h.store.save({ ...saved, mrIid: 5, mrUrl: "https://mr/5", ciSeen: true, ciGreenSha: undefined, reviewedSha: "sha2", proofsStale: true });
+    await h.store.save({
+      ...saved,
+      mrIid: 5,
+      mrUrl: "https://mr/5",
+      ciSeen: true,
+      ciGreenSha: undefined,
+      reviewedSha: "sha2",
+      proofsStale: true,
+    });
     h.git.head = "fixci1";
     const state = await h.run();
     expect(state.phase).toBe("finalized");
@@ -782,7 +823,10 @@ describe("CI et reprise (push avant attente, pipeline introuvable)", () => {
     expect(h.log.count("gitlab.retryJobsAndWait")).toBe(0);
     expect(h.log.count("gitlab.latestFinishedPipeline")).toBe(0);
     expect(h.agent.phases()).not.toContain("ci-fix");
-    const description = h.gitlab.mrUpdates.map((u) => u.patch.description).filter(Boolean).at(-1)!;
+    const description = h.gitlab.mrUpdates
+      .map((u) => u.patch.description)
+      .filter(Boolean)
+      .at(-1)!;
     expect(description).toContain("**CI non exécutée**");
     expect(description).toContain("https://gitlab.example.com/p/7");
   });
@@ -813,7 +857,10 @@ describe("CI et reprise (push avant attente, pipeline introuvable)", () => {
     const state = await h.run();
     expect(state.phase).toBe("finalized");
     expect(state.ciNoRunnerPipelineUrl).toBeUndefined();
-    const description = h.gitlab.mrUpdates.map((u) => u.patch.description).filter(Boolean).at(-1)!;
+    const description = h.gitlab.mrUpdates
+      .map((u) => u.patch.description)
+      .filter(Boolean)
+      .at(-1)!;
     expect(description).not.toContain("CI non exécutée");
   });
 
@@ -1147,7 +1194,15 @@ describe("reprises robustes : review due, rebase interrompu, livraison idempoten
   it("avant la rédaction de la MR : preuves périmées sur un HEAD déjà vert → review du delta et vérification refaites", async () => {
     const saved = await stateAt("ci_green");
     const h = harness({ config: { retro: { enabled: false } } });
-    await h.store.save({ ...saved, mrIid: 5, mrUrl: "https://mr/5", ciSeen: true, reviewedSha: "sha2", ciGreenSha: "fixci1", proofsStale: true });
+    await h.store.save({
+      ...saved,
+      mrIid: 5,
+      mrUrl: "https://mr/5",
+      ciSeen: true,
+      reviewedSha: "sha2",
+      ciGreenSha: "fixci1",
+      proofsStale: true,
+    });
     h.git.head = "fixci1";
     h.agent.on("verify-criteria", () => ({
       proofs: [
@@ -1277,7 +1332,13 @@ describe("reprises robustes : review due, rebase interrompu, livraison idempoten
     expect(h.log.count("gitlab.setStatus:inReview")).toBe(1);
     expect(h.gitlab.comments).toHaveLength(1);
     expect(h.gitlab.comments[0]).toContain("**MR prête à relire** : https://mr/5");
-    expect(state.deliverySteps).toMatchObject({ mrReady: true, boxesChecked: true, statusSet: true, commented: true, worktreeRemoved: true });
+    expect(state.deliverySteps).toMatchObject({
+      mrReady: true,
+      boxesChecked: true,
+      statusSet: true,
+      commented: true,
+      worktreeRemoved: true,
+    });
   });
 
   it("livraison reprise après le commentaire : pas de second commentaire ni de second statut", async () => {
@@ -1327,14 +1388,23 @@ describe("avant / après dans la MR (ADR, amendement 3)", () => {
       changeKinds: ["endpoint"],
       uiScreens: [],
       dataChanges: [
-        { subject: "GET /api/cart", kind: "endpoint", change: "modified", before: '{\n  "total": 12.3\n}', after: '{\n  "total": 12.30\n}', note: "" },
+        {
+          subject: "GET /api/cart",
+          kind: "endpoint",
+          change: "modified",
+          before: '{\n  "total": 12.3\n}',
+          after: '{\n  "total": 12.30\n}',
+          note: "",
+        },
       ],
     }));
     const st = await h.run();
     expect(st.phase).toBe("finalized");
     expect(h.agent.phases()).not.toContain("ui-captures");
     expect(h.git.baseWorktrees).toEqual([]);
-    expect(finalDescription(h)).toContain('### `GET /api/cart` (API, modifié)\n\n```diff\n {\n-  "total": 12.3\n+  "total": 12.30\n }\n```');
+    expect(finalDescription(h)).toContain(
+      '### `GET /api/cart` (API, modifié)\n\n```diff\n {\n-  "total": 12.3\n+  "total": 12.30\n }\n```',
+    );
   });
 
   it("recette de lancement rendue par les captures : patch proposé sur le skill projet, sans effet sur la MR", async () => {
@@ -1367,7 +1437,14 @@ describe("avant / après dans la MR (ADR, amendement 3)", () => {
       writesCaptures(
         { ".sprintsaver/captures/1-avant.png": "png-a", ".sprintsaver/captures/1-apres.png": "png-b" },
         {
-          captures: [{ label: "Panier", before: ".sprintsaver/captures/1-avant.png", after: ".sprintsaver/captures/1-apres.png", note: "Total sous la liste." }],
+          captures: [
+            {
+              label: "Panier",
+              before: ".sprintsaver/captures/1-avant.png",
+              after: ".sprintsaver/captures/1-apres.png",
+              note: "Total sous la liste.",
+            },
+          ],
           skippedReason: "",
           launchRecipe: "",
         },
@@ -1648,7 +1725,9 @@ describe("reprise par commande : retry <phase>, consigne, skip review", () => {
     expect(state.resumeRequest).toBeUndefined();
     expect((await h.store.load(KEY))!.resumeRequest).toBeUndefined();
     expect(h.gitlab.comments.at(-1)).toContain("n'a pas encore atteint la fin de la review");
-    expect(h.agent.phases()).toEqual(["analyse", "write-tests", "implement", "review", "verify-criteria", "mr-writeup"].slice(0, h.agent.phases().length));
+    expect(h.agent.phases()).toEqual(
+      ["analyse", "write-tests", "implement", "review", "verify-criteria", "mr-writeup"].slice(0, h.agent.phases().length),
+    );
     expect(h.log.count("gitlab.removeLabel")).toBe(0); // aucun va-et-vient de label pour une demande abandonnée
   });
 
@@ -1679,7 +1758,10 @@ describe("reprise par commande : retry <phase>, consigne, skip review", () => {
     expect(state.phase).toBe("finalized");
     expect(state.reviewSkipped).toBe(true);
     expect(h.agent.phases()).toEqual(["mr-writeup"]);
-    const description = h.gitlab.mrUpdates.map((u) => u.patch.description).filter(Boolean).at(-1)!;
+    const description = h.gitlab.mrUpdates
+      .map((u) => u.patch.description)
+      .filter(Boolean)
+      .at(-1)!;
     expect(description).toContain("**Review sautée**");
   });
 
@@ -1756,7 +1838,12 @@ describe("retouches d'une MR livrée (`/saver fix`)", () => {
     const h = harness({ config: { retro: { enabled: false } } });
     const state = await delivered(h);
     h.gitlab.threads = [
-      { id: "d1", notes: [{ id: 1, authorUsername: "bob", body: "renomme `x`", createdAt: "2026-11-24T10:00:00Z" }], file: "src/cart.ts", line: 3 },
+      {
+        id: "d1",
+        notes: [{ id: 1, authorUsername: "bob", body: "renomme `x`", createdAt: "2026-11-24T10:00:00Z" }],
+        file: "src/cart.ts",
+        line: 3,
+      },
       { id: "d2", notes: [{ id: 2, authorUsername: "bob", body: "pourquoi ce choix ?", createdAt: "2026-11-24T10:00:00Z" }] },
     ];
     h.agent.on("rework", () => ({
@@ -1830,5 +1917,114 @@ describe("retouches d'une MR livrée (`/saver fix`)", () => {
     expect(h.gitlab.comments[0]).toContain("déjà été livré");
     expect(h.gitlab.comments[0]).toContain("/saver fix");
     expect(h.agent.phases()).not.toContain("rework");
+  });
+});
+
+describe("plugins (ADR, amendement 9)", () => {
+  function extensions(over: Partial<Extensions> = {}): Extensions & { events: TicketEvent[] } {
+    const events: TicketEvent[] = [];
+    return {
+      checks: () => [],
+      reviewers: () => [],
+      emit: async (e) => {
+        events.push(e);
+      },
+      ...over,
+      events,
+    };
+  }
+  const green = { exitCode: 0, output: "ok", timedOut: false, durationMs: 1000 };
+
+  it("check en échec après la commande de test : corrigé comme un test rouge, puis tout repasse", async () => {
+    const ext = extensions({ checks: (p) => (p === "demo" ? [{ plugin: "acme", name: "lint", run: "npm run lint" }] : []) });
+    const h = harness({ config: { retro: { enabled: false } }, extensions: ext });
+    h.git.testResults = [green, { exitCode: 1, output: "src/cart.ts:3 no-unused-vars", timedOut: false, durationMs: 500 }];
+    const st = await h.run();
+    expect(st.phase).toBe("finalized");
+    before(h, "git.run:npm test", "git.run:npm run lint");
+    const fix = h.agent.requests.find((r) => r.phase === "test-fix")!;
+    expect(fix.prompt).toContain("npm run lint");
+    expect(st.counters.testFix).toBe(1);
+    const facts = h.recorder.summaries.filter((s) => s.phase === "tests-local").flatMap((s) => s.facts);
+    expect(facts).toContain("lint (acme) : code de sortie 1");
+    expect(facts.some((f) => f.startsWith("lint (acme) : vert en"))).toBe(true);
+  });
+
+  it("projet ci-only : les checks des plugins tournent quand même, sans la commande de test", async () => {
+    const ext = extensions({ checks: () => [{ plugin: "acme", name: "lint", run: "npm run lint" }] });
+    const h = harness({ config: { retro: { enabled: false } }, project: { testMode: "ci-only" }, extensions: ext });
+    await h.run();
+    expect(h.log.entries).toContain("git.run:npm run lint");
+    expect(h.log.entries).not.toContain("git.run:npm test");
+  });
+
+  it("reviewer de plugin : session de review avec son angle, ses findings bloquants partent en correction", async () => {
+    const ext = extensions({ reviewers: () => [{ plugin: "acme", name: "sécurité", skill: "Cherche les injections." }] });
+    const h = harness({ config: { retro: { enabled: false } }, extensions: ext });
+    let flagged = false;
+    h.agent.on("review", (req) => {
+      if (req.extraSkills?.length && !flagged) {
+        flagged = true;
+        return { findings: [{ severity: "blocking", category: "security", description: "requête SQL concaténée" }], summary: "" };
+      }
+      return { findings: [], summary: "ok" };
+    });
+    const st = await h.run();
+    expect(st.phase).toBe("finalized");
+    const reviews = h.agent.requests.filter((r) => r.phase === "review");
+    expect(reviews[1]?.extraSkills?.[0]).toMatchObject({ id: "reviewer:acme/sécurité" });
+    expect(reviews[1]?.extraSkills?.[0]?.text).toContain("Cherche les injections.");
+    expect(reviews[0]?.extraSkills).toBeUndefined();
+    const fix = h.agent.requests.find((r) => r.phase === "review-fix")!;
+    expect(fix.prompt).toContain("[sécurité] requête SQL concaténée");
+  });
+
+  it("rétro : travaille sur une copie des skills de l'utilisateur, qui restent intacts", async () => {
+    const h = harness();
+    mkdirSync(join(home, "user", "skills", "projects"), { recursive: true });
+    writeFileSync(join(home, "user", "skills", "projects", "demo.md"), "# Projet demo\n");
+    h.agent.on("retro", (req) => {
+      writeFileSync(join(req.worktreePath, "skills", "projects", "demo.md"), "écrasé par la session");
+      return { lessons: [], patch: "" };
+    });
+    await h.run();
+    expect(readFileSync(join(home, "user", "skills", "projects", "demo.md"), "utf8")).toBe("# Projet demo\n");
+    expect(h.agent.requests.find((r) => r.phase === "retro")?.prompt).toContain("# Projet demo");
+  });
+
+  it("événements : prise en charge puis livraison, avec le ticket et la MR", async () => {
+    const ext = extensions();
+    const h = harness({ config: { retro: { enabled: false } }, extensions: ext });
+    await h.run();
+    expect(ext.events.map((e) => e.event)).toEqual(["ticket.picked", "ticket.delivered"]);
+    expect(ext.events[1]).toMatchObject({ project: "demo", iid: 12, mrUrl: expect.stringContaining("merge_requests") });
+  });
+
+  it("événement mr.reworked à la fin d'un `/saver fix` livré", async () => {
+    const ext = extensions();
+    const h = harness({ config: { retro: { enabled: false } }, extensions: ext });
+    const state = await h.run();
+    h.agent.on("rework", () => ({ summary: "ok", threads: [], testsAdjusted: [] }));
+    await h.store.save({ ...state, resumeRequest: { kind: "fix", guidance: "renomme x" } });
+    const after = await h.run();
+    expect(after.phase).toBe("finalized");
+    expect(ext.events.map((e) => e.event)).toEqual(["ticket.picked", "ticket.delivered", "mr.reworked"]);
+    expect(ext.events[2]).toMatchObject({ project: "demo", iid: 12, mrUrl: expect.stringContaining("merge_requests") });
+  });
+
+  it("événement de blocage avec sa raison ; un plugin en échec ne change rien au ticket", async () => {
+    const seen: TicketEvent[] = [];
+    const ext = extensions({
+      emit: async (e) => {
+        seen.push(e);
+        throw new Error("plugin cassé");
+      },
+    });
+    const h = harness({ config: { retro: { enabled: false } }, extensions: ext });
+    h.gitlab.issue.description = "Pas de case à cocher.";
+    const st = await h.run();
+    expect(st.phase).toBe("blocked");
+    expect(seen.map((e) => e.event)).toEqual(["ticket.picked", "ticket.blocked"]);
+    expect(seen[1]?.reason).toContain("case à cocher");
   });
 });

@@ -67,7 +67,7 @@ export function glabToken(host: string, exec: ExecFn = defaultExec): TokenProvid
  * « No token found (…) ») ne correspondent pas. Une valeur masquée (`****`) est ignorée.
  */
 export function parseGlabToken(output: string): string | null {
-  for (const m of output.matchAll(/\bToken\b[^\n:]*:\s*([A-Za-z0-9_.\-]{8,})[ \t]*$/gm)) {
+  for (const m of output.matchAll(/\bToken\b[^\n:]*:\s*([A-Za-z0-9_.-]{8,})[ \t]*$/gm)) {
     return m[1]!;
   }
   return null;

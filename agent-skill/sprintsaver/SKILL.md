@@ -1,0 +1,80 @@
+---
+name: sprintsaver
+description: Régler et personnaliser SprintSaver, l'outil qui traite les tickets GitLab `auto::ready` jusqu'à une MR prête : config, skills des sessions, plugins (checks, reviewers, événements), commandes `/saver`. À utiliser dès que l'utilisateur veut changer le comportement de SprintSaver, ajouter une vérification, adapter une phase, couper une option, diagnostiquer une config ou écrire un plugin.
+---
+
+# SprintSaver : régler et personnaliser
+
+SprintSaver prend un ticket GitLab étiqueté `auto::ready`, écrit les tests de ses cases à cocher, le code, boucle sur tests, review et CI, puis livre une MR Ready. Chaque phase est une session Claude guidée par un skill ; l'enchaînement est du code fixe.
+
+Tout ce que l'utilisateur règle vit dans `~/.sprintsaver/` (ou `$SPRINTSAVER_HOME`). **Ne modifie jamais le dépôt de SprintSaver lui-même** : chaque besoin ci-dessous a sa place dans `~/.sprintsaver/`.
+
+## Avant d'agir
+
+1. `sprintsaver config path` : où est la config.
+2. `sprintsaver plugin list` et `sprintsaver skills list` : ce qui est déjà personnalisé.
+3. Après chaque modification : `sprintsaver config check` (config et plugins), puis `sprintsaver doctor` si besoin.
+
+## Choisir le bon levier
+
+| Besoin | Levier |
+|---|---|
+| couper une option, changer un plafond, un modèle, le label | `config.yaml` (référence complète commentée : `sprintsaver config default`) |
+| commande de setup ou de test d'un projet | `config.yaml`, section du projet (ou relancer `sprintsaver init`) |
+| apprendre un fait durable sur un projet (service à lancer, convention, piège) | `~/.sprintsaver/skills/projects/<projet>.md` |
+| changer la méthode d'une phase (review, analyse…) | skill de l'utilisateur, en complément ou en remplacement |
+| faire passer une commande avant la review (lint, typecheck, audit) | plugin, `checks` |
+| ajouter un angle de review (sécurité, accessibilité, performances) | plugin, `reviewers` |
+| réagir à un ticket pris, bloqué, livré (notification, ticket lié) | plugin, `events` |
+
+## Config (`~/.sprintsaver/config.yaml`)
+
+YAML validé par un schéma : `sprintsaver config default` affiche toutes les clés avec leur description et leur valeur par défaut. Les clés courantes : `limits.*` (plafonds), `models.<phase>`, `retro.enabled`, `screenshots.enabled`, `chrome.enabled`, `commands.allowedUsers`, et pour chaque projet `setupCommand`, `testCommand`, `testMode` (`local` ou `ci-only`), `worktreeInclude`. **Jamais de jeton dans la config** : la connexion GitLab est celle de `glab`.
+
+## Skills des sessions
+
+Les skills de SprintSaver sont organisés ainsi (chemins relatifs à `skills/`) :
+
+- `phases/<phase>/SKILL.md` : analyse, write-tests, implement, test-fix, review, review-fix, verify-criteria, ci-fix, rework, rebase-fix, mr-writeup, ui-captures, retro ;
+- `types/bug/SKILL.md`, `types/feature/SKILL.md` ;
+- `tools/chrome/SKILL.md` ;
+- `projects/<projet>.md` : connaissances d'un projet (gabarit : `projects/_template.md`).
+
+Un fichier au même chemin dans `~/.sprintsaver/skills/` (ou dans le `skills/` d'un plugin) **s'ajoute** au skill de SprintSaver. Avec `mode: replace` dans son frontmatter, il le **remplace**. Ordre d'application : SprintSaver, puis les plugins (par id), puis l'utilisateur.
+
+- Pour compléter : crée le fichier avec uniquement le complément, sans frontmatter.
+- Pour réécrire : `sprintsaver skills eject phases/review` copie l'original avec `mode: replace` ; modifie la copie. `doctor` signale une copie dont l'original a changé depuis.
+- Un skill projet : faits généraux et vérifiables, moins de 80 lignes, jamais le récit d'un ticket ni un secret.
+
+Après chaque ticket, la rétro peut proposer un patch (`~/.sprintsaver/runs/<projet>-<iid>/retro.patch`). Montre-le à l'utilisateur ; s'il l'accepte : `sprintsaver skills apply <patch>`.
+
+## Plugins
+
+Un plugin est un dossier `~/.sprintsaver/plugins/<id>/` avec un manifeste `sprintsaver-plugin.yaml`. Il est actif dès qu'il est installé.
+
+```yaml
+id: acme.qualite                # = nom du dossier
+description: Lint et revue sécurité
+version: 0.1.0
+projects: [boutique]            # facultatif ; absent : tous les projets
+checks:                         # après la commande de test ; un échec part en correction
+  - name: lint
+    run: npm run lint           # lancée dans le worktree du ticket
+    timeoutMin: 10              # facultatif
+reviewers:                      # une session de review de plus, guidée par ce skill
+  - name: sécurité
+    skill: reviewers/securite.md
+events:                         # ne bloquent jamais le ticket ; délai de 30 s
+  - on: ticket.delivered        # ticket.picked | ticket.blocked | ticket.delivered | mr.reworked
+    run: ./notifier.sh          # lancée dans le dossier du plugin
+```
+
+- `sprintsaver plugin new <id>` crée le squelette commenté ; `plugin link <dossier>` lie un plugin en cours d'écriture ; `plugin install <url git>` installe après avoir montré chaque commande ; `plugin remove <id>`.
+- Un événement arrive en JSON sur l'entrée standard (`event`, `project`, `iid`, `title`, `issueUrl`, `branch`, `mrUrl`, `reason`) ; `$SPRINTSAVER_EVENT` porte son nom.
+- Le skill d'un reviewer décrit l'angle et ce qui est bloquant ; une autre session fait déjà la review générale.
+- Un check doit sortir en code 0 quand tout va bien et afficher une sortie qui aide à corriger.
+- Les plugins tournent avec les droits de l'utilisateur, sans sandbox : n'installe un plugin tiers qu'avec son accord explicite, après lui avoir montré ses commandes. Un plugin ne reçoit aucun jeton et n'écrit jamais sur GitLab.
+
+## Piloter un ticket depuis GitLab
+
+En commentaire du ticket ou de la MR, une commande par ligne : `/saver status`, `retry [phase] [consigne]`, `skip ci`, `skip review`, `plan` puis `go`, `stop`, `abort`, `fix [consigne]` (retouche d'une MR livrée), `next`, `opus`, `budget 4h`, `no-chrome`, `restart confirm`. `/saver help` les liste.

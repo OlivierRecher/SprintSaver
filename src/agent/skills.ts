@@ -2,12 +2,18 @@
  * Sélection déterministe des skills injectés dans le prompt système d'une session (ADR § 9).
  *
  * Ordre : phase (obligatoire) → outil navigateur (phases qui pilotent Chrome) → type de ticket (phases
- * d'ingénierie) → projet → conventions du dépôt cible.
+ * d'ingénierie) → projet → skills ajoutés (reviewer de plugin) → conventions du dépôt cible.
+ *
+ * Chaque skill est cherché dans toutes les couches (outil, plugins, utilisateur ; ADR, amendement 9). Un fichier
+ * s'ajoute à ceux des couches précédentes, ou les remplace avec `mode: replace` dans son frontmatter.
  * Aucune trace d'un ticket passé n'est injectée ici (ADR § 10).
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import YAML from "yaml";
+import type { ExtraSkill } from "../contracts.js";
 import type { AgentPhase, ProjectConfig, TicketType } from "../config/schema.js";
+import type { SkillLayer } from "../plugins/registry.js";
 import { skillsDir } from "../config/paths.js";
 
 /** Phases qui reçoivent le skill de type (bug / feature). */
@@ -26,9 +32,14 @@ export interface SkillContextInput {
   typeSkills?: TicketType[];
   project: ProjectConfig;
   worktreePath: string;
+  /** Couches de skills (outil, plugins, utilisateur), dans l'ordre d'application. Prioritaire sur `skillsRoot`. */
+  layers?: SkillLayer[];
+  /** Une seule couche : les skills de l'outil. Défaut : skillsDir(). */
   skillsRoot?: string;
   /** La session pilote Chrome (Claude in Chrome) : ajoute le skill `tools/chrome`. */
   browser?: boolean;
+  /** Skills ajoutés après le skill projet (angle d'un reviewer de plugin). */
+  extraSkills?: ExtraSkill[];
 }
 
 export interface SkillContext {
@@ -54,27 +65,65 @@ async function readIfExists(path: string): Promise<string | null> {
   }
 }
 
+/** Mode d'un fichier de skill d'une couche : `replace` (frontmatter) ou ajout. */
+export function skillMode(content: string): "replace" | "append" {
+  const match = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---/.exec(content);
+  if (!match) return "append";
+  try {
+    const meta = YAML.parse(match[1] ?? "") as { mode?: unknown } | null;
+    return meta?.mode === "replace" ? "replace" : "append";
+  } catch {
+    return "append";
+  }
+}
+
+interface ResolvedSkill {
+  text: string;
+  /** Identifiants des fichiers retenus (ex. "phases/review", "phases/review@acme.qualite"). */
+  ids: string[];
+}
+
+/** Un skill (`rel`, ex. "phases/review/SKILL.md") à travers les couches, ou null s'il n'existe nulle part. */
+export async function resolveSkill(layers: SkillLayer[], rel: string, id: string): Promise<ResolvedSkill | null> {
+  let parts: string[] = [];
+  let ids: string[] = [];
+  for (const layer of layers) {
+    const content = await readIfExists(join(layer.root, rel));
+    if (content === null) continue;
+    const layerId = layer.name === "" ? id : `${id}@${layer.name}`;
+    const body = stripFrontmatter(content);
+    if (skillMode(content) === "replace") {
+      parts = [body];
+      ids = [layerId];
+    } else {
+      parts.push(body);
+      ids.push(layerId);
+    }
+  }
+  return ids.length === 0 ? null : { text: parts.filter((p) => p !== "").join("\n\n"), ids };
+}
+
 export async function buildSkillContext(input: SkillContextInput): Promise<SkillContext> {
-  const root = input.skillsRoot ?? skillsDir();
+  const layers = input.layers ?? [{ name: "", root: input.skillsRoot ?? skillsDir() }];
   const blocks: string[] = [];
   const loaded: string[] = [];
+  const add = (title: string, skill: ResolvedSkill) => {
+    blocks.push(`# ${title}\n\n${skill.text}`);
+    loaded.push(...skill.ids);
+  };
 
   // 1. Skill de phase : obligatoire.
-  const phasePath = join(root, "phases", input.phase, "SKILL.md");
-  const phaseContent = await readIfExists(phasePath);
-  if (phaseContent === null) {
-    throw new Error(`Skill de phase introuvable pour "${input.phase}" : ${phasePath}`);
+  const phase = await resolveSkill(layers, join("phases", input.phase, "SKILL.md"), `phases/${input.phase}`);
+  if (phase === null) {
+    throw new Error(`Skill de phase introuvable pour "${input.phase}" : ${join(layers[0]?.root ?? "", "phases", input.phase, "SKILL.md")}`);
   }
-  blocks.push(`# Skill de phase : ${input.phase}\n\n${stripFrontmatter(phaseContent)}`);
-  loaded.push(`phases/${input.phase}`);
+  add(`Skill de phase : ${input.phase}`, phase);
 
   // 1 bis. Mode d'emploi du navigateur, quand la session a les outils Claude in Chrome.
   if (input.browser) {
-    const chromePath = join(root, "tools", "chrome", "SKILL.md");
-    const chromeContent = await readIfExists(chromePath);
-    if (chromeContent === null) throw new Error(`Skill du navigateur introuvable : ${chromePath}`);
-    blocks.push(`# Skill d'outil : navigateur (Claude in Chrome)\n\n${stripFrontmatter(chromeContent)}`);
-    loaded.push("tools/chrome");
+    const chrome = await resolveSkill(layers, join("tools", "chrome", "SKILL.md"), "tools/chrome");
+    if (chrome === null) throw new Error(`Skill du navigateur introuvable : ${join(layers[0]?.root ?? "", "tools", "chrome", "SKILL.md")}`);
+    add("Skill d'outil : navigateur (Claude in Chrome)", chrome);
   }
 
   // 2. Skill de type, pour les phases d'ingénierie.
@@ -83,19 +132,19 @@ export async function buildSkillContext(input: SkillContextInput): Promise<Skill
   if (TYPE_SKILL_PHASES.has(input.phase)) {
     const types = input.typeSkills && input.typeSkills.length > 0 ? [...new Set(input.typeSkills)] : [input.ticketType];
     for (const type of types) {
-      const typeContent = await readIfExists(join(root, "types", type, "SKILL.md"));
-      if (typeContent !== null) {
-        blocks.push(`# Skill de type de ticket : ${type}\n\n${stripFrontmatter(typeContent)}`);
-        loaded.push(`types/${type}`);
-      }
+      const skill = await resolveSkill(layers, join("types", type, "SKILL.md"), `types/${type}`);
+      if (skill !== null) add(`Skill de type de ticket : ${type}`, skill);
     }
   }
 
   // 3. Connaissances propres au projet.
-  const projectContent = await readIfExists(join(root, "projects", `${input.project.name}.md`));
-  if (projectContent !== null) {
-    blocks.push(`# Connaissances du projet : ${input.project.name}\n\n${stripFrontmatter(projectContent)}`);
-    loaded.push(`projects/${input.project.name}`);
+  const project = await resolveSkill(layers, join("projects", `${input.project.name}.md`), `projects/${input.project.name}`);
+  if (project !== null) add(`Connaissances du projet : ${input.project.name}`, project);
+
+  // 3 bis. Skills ajoutés par l'orchestrateur (angle d'un reviewer de plugin).
+  for (const extra of input.extraSkills ?? []) {
+    blocks.push(`# ${extra.title}\n\n${extra.text.trim()}`);
+    loaded.push(extra.id);
   }
 
   // 4. Conventions du dépôt cible (CLAUDE.md, à défaut AGENTS.md).

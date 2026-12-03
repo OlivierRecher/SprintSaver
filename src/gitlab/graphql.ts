@@ -116,12 +116,7 @@ export async function getWorkItemGid(rest: GitLabRest, projectFullPath: string, 
   return id;
 }
 
-export async function setWorkItemStatus(
-  rest: GitLabRest,
-  projectFullPath: string,
-  iid: number,
-  statusId: string,
-): Promise<void> {
+export async function setWorkItemStatus(rest: GitLabRest, projectFullPath: string, iid: number, statusId: string): Promise<void> {
   const id = await getWorkItemGid(rest, projectFullPath, iid);
   const data = await rest.graphql<SetStatusData>(SET_STATUS_MUTATION, { id, status: statusId });
   const errors = data.workItemUpdate?.errors ?? ["réponse workItemUpdate vide"];
@@ -138,8 +133,7 @@ export async function listAllowedStatuses(rest: GitLabRest, projectFullPath: str
   try {
     const data = await rest.graphql<AllowedStatusesData>(ALLOWED_STATUSES_QUERY, { fullPath: projectFullPath });
     const types = data.project?.workItemTypes?.nodes ?? [];
-    const statusesOf = (t: (typeof types)[number]) =>
-      (t.widgetDefinitions ?? []).flatMap((w) => w?.allowedStatuses ?? []);
+    const statusesOf = (t: (typeof types)[number]) => (t.widgetDefinitions ?? []).flatMap((w) => w?.allowedStatuses ?? []);
     const issueType = types.find((t) => t.name.toLowerCase() === "issue");
     const list = issueType && statusesOf(issueType).length > 0 ? statusesOf(issueType) : types.flatMap(statusesOf);
     const seen = new Set<string>();

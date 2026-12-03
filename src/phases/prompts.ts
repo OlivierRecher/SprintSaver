@@ -9,17 +9,7 @@
  * Les sessions de review et de vérification des critères sont indépendantes : elles ne reçoivent jamais
  * le résumé de l'implémenteur.
  */
-import type {
-  AnalysisResult,
-  Criterion,
-  CriterionProof,
-  Finding,
-  Issue,
-  MrThread,
-  Note,
-  PhaseSummary,
-  TestEntry,
-} from "../contracts.js";
+import type { AnalysisResult, Criterion, CriterionProof, Finding, Issue, MrThread, Note, PhaseSummary, TestEntry } from "../contracts.js";
 import type { TicketType } from "../config/schema.js";
 
 export const MAX_DIFF_CHARS = 80_000;
@@ -177,9 +167,7 @@ export function ticketBlock(ticket: TicketContext): string {
   out.push(`Branche de travail : \`${repo.branch}\``);
   out.push(`Branche par défaut : \`${repo.defaultBranch}\` (base : \`origin/${repo.defaultBranch}\`)`);
   const ciOnly = repo.testMode === "ci-only";
-  out.push(
-    `Mode de test : ${ciOnly ? "`ci-only` (les tests ne peuvent pas tourner en local : la CI fait foi)" : "`local`"}`,
-  );
+  out.push(`Mode de test : ${ciOnly ? "`ci-only` (les tests ne peuvent pas tourner en local : la CI fait foi)" : "`local`"}`);
   if (repo.testCommand) out.push(`Commande de test : \`${repo.testCommand}\`${ciOnly ? " (exécutée par la CI)" : ""}`);
   else out.push("Commande de test : non configurée (repère-la dans le dépôt si besoin)");
   if (repo.buildCommand) out.push(`Commande de build : \`${repo.buildCommand}\``);
@@ -316,7 +304,7 @@ export function existingWorkBlock(commits: string[] | undefined, defaultBranch: 
   ];
   lines.push(
     phase === "write-tests"
-      ? "Red-first seulement pour les critères qui ne sont pas encore couverts par un test existant : pour ceux déjà couverts (et déjà implémentés), garde et ajuste les tests existants sans exiger qu'ils échouent, et déclare-les dans `tests` avec `change: \"modified\"` ou `\"added\"` selon le cas."
+      ? 'Red-first seulement pour les critères qui ne sont pas encore couverts par un test existant : pour ceux déjà couverts (et déjà implémentés), garde et ajuste les tests existants sans exiger qu\'ils échouent, et déclare-les dans `tests` avec `change: "modified"` ou `"added"` selon le cas.'
       : "Repars du code existant : corrige ou complète ce qui manque pour faire passer les tests, sans tout réimplémenter.",
   );
   return lines.join("\n");
@@ -454,11 +442,7 @@ export function buildReviewPrompt(input: {
   return { prompt, context: join(ticketBlock(input.ticket), criteriaBlock(input.analysis.criteria), analysisBlock(input.analysis)) };
 }
 
-export function buildVerifyCriteriaPrompt(input: {
-  ticket: TicketContext;
-  analysis: AnalysisResult;
-  tests: TestEntry[];
-}): PromptBundle {
+export function buildVerifyCriteriaPrompt(input: { ticket: TicketContext; analysis: AnalysisResult; tests: TestEntry[] }): PromptBundle {
   const testable = testableCriteria(input.analysis);
   const lines = [
     "Phase : vérification indépendante des critères.",
@@ -471,7 +455,8 @@ export function buildVerifyCriteriaPrompt(input: {
   for (const c of testable) {
     const linked = input.tests.filter((t) => t.criteria.includes(c.index));
     lines.push("", `- [${c.index}] ${c.text}`);
-    if (linked.length === 0) lines.push("  - aucun test déclaré : cherche dans le diff s'il en existe un, sinon le critère n'est pas prouvé");
+    if (linked.length === 0)
+      lines.push("  - aucun test déclaré : cherche dans le diff s'il en existe un, sinon le critère n'est pas prouvé");
     for (const t of linked) lines.push(`  - \`${t.name}\` (${t.file}) : ${t.explanation}`);
   }
   lines.push("", "Réponds avec une entrée par critère testable, même index.");
@@ -508,10 +493,7 @@ export function buildReworkPrompt(input: {
   threads: MrThread[];
   guidance?: string;
 }): PromptBundle {
-  const lines = [
-    "Phase : retouches demandées sur la MR déjà livrée (le travail du ticket est fini, la MR est en review).",
-    "",
-  ];
+  const lines = ["Phase : retouches demandées sur la MR déjà livrée (le travail du ticket est fini, la MR est en review).", ""];
   if (input.threads.length > 0) {
     lines.push(`## Fils de discussion non résolus (${input.threads.length})`, "");
     for (const t of input.threads) {
@@ -638,8 +620,10 @@ export function buildRetroPrompt(input: {
   outcome: "finalized" | "blocked";
   blockedReason?: string;
   summaries: PhaseSummary[];
-  /** Contenu actuel de skills/projects/<projet>.md, ou null s'il n'existe pas. */
+  /** Contenu actuel de skills/projects/<projet>.md chez l'utilisateur, ou null s'il n'existe pas. */
   projectSkill: string | null;
+  /** Dossier des skills fournis par l'outil, à lire sans les modifier. */
+  toolSkillsDir: string;
 }): PromptBundle {
   const lines = [
     "Phase : rétrospective sur le traitement d'un ticket.",
@@ -648,9 +632,10 @@ export function buildRetroPrompt(input: {
     `Issue : ${input.outcome === "finalized" ? "livré (MR prête)" : `bloqué — ${input.blockedReason ?? "raison inconnue"}`}`,
     "",
     "À partir des seuls résumés factuels ci-dessous, identifie ce qui a coûté des itérations et ce qu'il aurait fallu savoir.",
-    "Propose si utile un patch (diff unifié applicable avec `git apply` à la racine du dépôt SprintSaver) sur `skills/`,",
-    `en priorité sur \`skills/projects/${input.projectName}.md\`. Le patch doit être général : aucune donnée propre à ce ticket.`,
-    "N'applique pas le patch toi-même.",
+    "Propose si utile un patch (diff unifié applicable avec `git apply` depuis ton répertoire de travail, les skills de",
+    `l'utilisateur) sur \`skills/\`, en priorité sur \`skills/projects/${input.projectName}.md\`. Le patch doit être général :`,
+    "aucune donnée propre à ce ticket. N'applique pas le patch toi-même.",
+    `Les skills fournis par SprintSaver sont dans \`${input.toolSkillsDir}\` : lis-les, ne les modifie jamais.`,
     "",
     "## Résumés de phase",
     "",

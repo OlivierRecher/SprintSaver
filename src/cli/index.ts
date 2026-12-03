@@ -8,6 +8,23 @@ import { watchCommand } from "./watch.js";
 import { runCommand } from "./run.js";
 import { statusCommand } from "./status.js";
 import { doctorCommand } from "./doctor.js";
+import { PluginError } from "../plugins/install.js";
+import { SkillError } from "../plugins/user-skills.js";
+import {
+  agentSkillCommand,
+  configCheckCommand,
+  configDefaultCommand,
+  configPathCommand,
+  configSchemaCommand,
+  pluginInstallCommand,
+  pluginLinkCommand,
+  pluginListCommand,
+  pluginNewCommand,
+  pluginRemoveCommand,
+  skillsApplyCommand,
+  skillsEjectCommand,
+  skillsListCommand,
+} from "./customize.js";
 
 function action<A extends unknown[]>(fn: (...args: A) => Promise<void>): (...args: A) => Promise<void> {
   return async (...args: A) => {
@@ -15,7 +32,17 @@ function action<A extends unknown[]>(fn: (...args: A) => Promise<void>): (...arg
       await fn(...args);
     } catch (err) {
       // process.exitCode plutôt que process.exit : laisse le logger (flux asynchrone) se vider.
-      console.error(err instanceof ConfigError || err instanceof LockError || err instanceof InvalidRunOption ? err.message : err instanceof Error ? (err.stack ?? err.message) : String(err));
+      console.error(
+        err instanceof ConfigError ||
+          err instanceof LockError ||
+          err instanceof InvalidRunOption ||
+          err instanceof PluginError ||
+          err instanceof SkillError
+          ? err.message
+          : err instanceof Error
+            ? (err.stack ?? err.message)
+            : String(err),
+      );
       process.exitCode = 1;
     }
   };
@@ -36,7 +63,10 @@ program
   )
   .option("--project <chemin>", "projet GitLab à configurer (groupe/projet ou URL) ; répétable", collect, [])
   .option("--yes", "aucune question : accepte les propositions, garde les valeurs existantes ou par défaut pour le reste")
-  .option("--dry-run", "aucune écriture sur GitLab ni dans la config de SprintSaver : la config produite est affichée, ou écrite dans --output")
+  .option(
+    "--dry-run",
+    "aucune écriture sur GitLab ni dans la config de SprintSaver : la config produite est affichée, ou écrite dans --output",
+  )
   .option("--output <fichier>", "écrit la config produite dans ce fichier au lieu de la config de SprintSaver")
   .option("--url <adresse>", "instance GitLab (défaut : config existante, sinon https://gitlab.com)")
   .option("--username <nom>", "jeton de projet : ton username GitLab, à qui assigner les MR (utile avec --yes)")
@@ -66,16 +96,17 @@ Exemples :
   sprintsaver init --yes --dry-run --project https://gitlab.example.com/groupe/projet --output /tmp/config.yaml`,
   )
   .action(
-    action((opts: { project: string[]; yes?: boolean; dryRun?: boolean; output?: string; url?: string; username?: string; agent: boolean }) =>
-      runInit({
-        projects: opts.project,
-        yes: opts.yes === true,
-        dryRun: opts.dryRun === true,
-        agent: opts.agent,
-        ...(opts.output ? { output: opts.output } : {}),
-        ...(opts.url ? { url: opts.url } : {}),
-        ...(opts.username ? { username: opts.username } : {}),
-      }),
+    action(
+      (opts: { project: string[]; yes?: boolean; dryRun?: boolean; output?: string; url?: string; username?: string; agent: boolean }) =>
+        runInit({
+          projects: opts.project,
+          yes: opts.yes === true,
+          dryRun: opts.dryRun === true,
+          agent: opts.agent,
+          ...(opts.output ? { output: opts.output } : {}),
+          ...(opts.url ? { url: opts.url } : {}),
+          ...(opts.username ? { username: opts.username } : {}),
+        }),
     ),
   );
 
@@ -101,6 +132,79 @@ program
   .description("Vérifie la config, git, le token GitLab et Claude Code")
   .option("--smoke", "lance aussi une courte session agent de test")
   .action(action((opts: { smoke?: boolean }) => doctorCommand(opts)));
+
+// ---------------------------------------------------------------------------
+// Personnalisation (ADR, amendement 9)
+// ---------------------------------------------------------------------------
+
+const config = program.command("config").description("Config de SprintSaver : emplacement, référence commentée, validation");
+config
+  .command("path")
+  .description("Affiche l'emplacement de la config")
+  .action(() => configPathCommand());
+config
+  .command("default")
+  .description("Affiche la config complète : chaque clé, sa description et sa valeur par défaut")
+  .action(() => configDefaultCommand());
+config
+  .command("check")
+  .argument("[fichier]", "config à vérifier (défaut : la config de SprintSaver)")
+  .description("Valide la config et les plugins installés")
+  .action(action((file?: string) => configCheckCommand(file)));
+config
+  .command("schema")
+  .description("Affiche le JSON Schema de la config, pour l'autocomplétion dans l'éditeur")
+  .action(() => configSchemaCommand());
+
+const plugin = program.command("plugin").description("Plugins : checks, reviewers, événements et skills ajoutés à SprintSaver");
+plugin
+  .command("list")
+  .description("Plugins installés, ce qu'ils ajoutent, et ceux écartés")
+  .action(() => pluginListCommand());
+plugin
+  .command("new")
+  .argument("<id>", "identifiant du plugin (ex. acme.qualite)")
+  .description("Crée le squelette d'un plugin dans ~/.sprintsaver/plugins/<id>")
+  .action(action((id: string) => pluginNewCommand(id)));
+plugin
+  .command("link")
+  .argument("<dossier>", "dossier du plugin")
+  .description("Lie un plugin en cours d'écriture (ses modifications s'appliquent sans réinstaller)")
+  .action(action((dir: string) => pluginLinkCommand(dir)));
+plugin
+  .command("install")
+  .argument("<url>", "dépôt git du plugin")
+  .description("Installe un plugin après avoir montré chaque commande qu'il lancera")
+  .option("--yes", "installe sans demander confirmation")
+  .action(action((url: string, opts: { yes?: boolean }) => pluginInstallCommand(url, opts)));
+plugin
+  .command("remove")
+  .argument("<id>", "identifiant du plugin")
+  .description("Retire un plugin (un plugin lié n'est que délié)")
+  .option("--yes", "supprime sans demander confirmation")
+  .action(action((id: string, opts: { yes?: boolean }) => pluginRemoveCommand(id, opts)));
+
+const skills = program.command("skills").description("Skills des sessions : tes compléments et remplacements (~/.sprintsaver/skills)");
+skills
+  .command("list")
+  .description("Skills personnalisés, par plugin et par l'utilisateur")
+  .action(() => skillsListCommand());
+skills
+  .command("eject")
+  .argument("<chemin>", "skill de SprintSaver, ex. phases/review ou types/bug")
+  .description("Copie un skill de SprintSaver dans ~/.sprintsaver/skills pour l'adapter")
+  .action(action((path: string) => skillsEjectCommand(path)));
+skills
+  .command("apply")
+  .argument("<patch>", "patch proposé par la rétro ou la session de captures")
+  .description("Applique un patch de skills à ~/.sprintsaver/skills")
+  .action(action((patch: string) => skillsApplyCommand(patch)));
+
+program
+  .command("skill")
+  .description("Mode d'emploi de SprintSaver pour ton agent Claude Code (affiché, ou installé avec --install)")
+  .option("--install", "installe le skill dans ~/.claude/skills/sprintsaver")
+  .action(action((opts: { install?: boolean }) => agentSkillCommand(opts)));
 
 try {
   await program.parseAsync(process.argv);

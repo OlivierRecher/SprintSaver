@@ -44,7 +44,12 @@ describe("statuts : une cible par rôle", () => {
   it("ancien format « native » converti en cibles natives", () => {
     const p = ProjectConfigSchema.parse({
       ...base,
-      status: { mode: "native", inProgress: { id: "g1", name: "In progress" }, inReview: { id: "g2", name: "R" }, blocked: { id: "g3", name: "B" } },
+      status: {
+        mode: "native",
+        inProgress: { id: "g1", name: "In progress" },
+        inReview: { id: "g2", name: "R" },
+        blocked: { id: "g3", name: "B" },
+      },
     });
     expect(p.status.inProgress).toEqual({ kind: "native", id: "g1", name: "In progress" });
   });
@@ -89,9 +94,21 @@ describe("Claude in Chrome (ADR, amendement 4)", () => {
 
 describe("toolchain relevée par init (ADR, amendement 5)", () => {
   it("optionnelle ; source vide par défaut ; pinnedBy optionnel", () => {
-    const base = { name: "p", id: 1, path: "g/p", httpUrl: "https://g/p.git", status: { mode: "labels", inProgress: "a", inReview: "b", blocked: "c" } };
+    const base = {
+      name: "p",
+      id: 1,
+      path: "g/p",
+      httpUrl: "https://g/p.git",
+      status: { mode: "labels", inProgress: "a", inReview: "b", blocked: "c" },
+    };
     expect(ProjectConfigSchema.parse(base).toolchain).toBeUndefined();
-    const p = ProjectConfigSchema.parse({ ...base, toolchain: [{ tool: "node", required: "20.x" }, { tool: "java", required: "17", source: "pom.xml", pinnedBy: "JAVA_HOME" }] });
+    const p = ProjectConfigSchema.parse({
+      ...base,
+      toolchain: [
+        { tool: "node", required: "20.x" },
+        { tool: "java", required: "17", source: "pom.xml", pinnedBy: "JAVA_HOME" },
+      ],
+    });
     expect(p.toolchain).toEqual([
       { tool: "node", required: "20.x", source: "" },
       { tool: "java", required: "17", source: "pom.xml", pinnedBy: "JAVA_HOME" },

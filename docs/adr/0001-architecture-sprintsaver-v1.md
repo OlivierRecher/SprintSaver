@@ -455,6 +455,63 @@ Tout ce qui sortait du déroulé nominal passait par le terminal : relancer un t
   - `restart confirm` supprime la branche distante : les MR ouvertes sur cette branche ne survivent pas.
 - **Reste hors périmètre** : labels-boutons (`auto::retry`…), commande `start` sur un ticket sans label, reprise des commentaires de MR sans commande.
 
+## Amendement 9 — Personnalisation par plugins, réglable avec son propre Claude (2026-11-30)
+
+- **Statut** : accepté. Complète les § 9, § 10 et § 12.
+
+### Contexte
+
+Pour personnaliser SprintSaver, il faut aujourd'hui modifier le dépôt de l'outil : skills, `skills/projects/<projet>.md`, patchs de rétro appliqués avec `git apply` dans ce dépôt. C'est impossible avec une installation npm, et cela mélange les réglages de l'utilisateur avec le code de l'outil. L'agent Claude Code de l'utilisateur ne sait pas non plus ce que SprintSaver permet de régler.
+
+Herdr sert de modèle : l'outil marche sans config, un plugin est un dossier avec un manifeste, un fichier local l'emporte sur celui fourni, et `herdr --skill` donne à l'agent de l'utilisateur le mode d'emploi de l'outil.
+
+### Décision
+
+- **Un plugin = un dossier** `~/.sprintsaver/plugins/<id>/` avec un manifeste `sprintsaver-plugin.yaml`. Il est actif dès qu'il est installé. Un champ `projects` facultatif le limite à certains projets. Le dossier `~/.sprintsaver/` lui-même est un plugin implicite (`user`) : ses `skills/` s'appliquent sans manifeste.
+- **Quatre points d'extension**. Chacun se branche sur un mécanisme du moteur qui existe déjà ; aucune nouvelle boucle :
+
+  | Point | Effet | Branché sur |
+  |---|---|---|
+  | `skills/` | même arborescence que `skills/` de l'outil ; un fichier **remplace** celui de l'outil (`mode: replace` en frontmatter) ou **s'y ajoute** (défaut) | sélection des skills (`agent/skills.ts`) |
+  | `checks` | commandes lancées dans le worktree avec la commande de test (lint, typecheck…) ; un échec part en correction comme un test rouge | boucle tests (`steps/tests.ts`), compteur `testFix` |
+  | `reviewers` | sessions de review en plus, chacune avec son skill (sécurité, accessibilité…) ; leurs findings bloquants partent en `review-fix` | boucle review (`steps/review.ts`), compteur `review` |
+  | `events` | commande lancée sur `ticket.picked`, `ticket.blocked`, `ticket.delivered`, `mr.reworked`, avec l'événement en JSON sur l'entrée standard ; ne bloque jamais (délai fixe, erreur journalisée) | fin d'étape et blocage (`run.ts`, `steps/block.ts`) |
+
+  ```yaml
+  # ~/.sprintsaver/plugins/acme.qualite/sprintsaver-plugin.yaml
+  id: acme.qualite
+  version: 0.1.0
+  projects: [boutique]            # facultatif
+  checks:
+    - name: lint
+      run: npm run lint
+  reviewers:
+    - name: sécurité
+      skill: skills/reviewers/securite.md
+  events:
+    - on: ticket.delivered
+      run: ./notifier.sh
+  ```
+
+- **Ordre des skills** : outil, puis plugins (ordre alphabétique des `id`), puis `user`. À chemin égal, le dernier `replace` gagne et les ajouts s'empilent. `skills/projects/<projet>.md` vit dans `~/.sprintsaver/skills/projects/`. La session de rétro travaille sur une copie des skills de l'utilisateur (`runs/<ticket>/retro-skills/`) : elle y valide son patch sans pouvoir écrire dans la config, l'état ou les skills, et lit ceux de l'outil sans les modifier ; ses patchs et ceux de la recette de lancement visent `~/.sprintsaver/skills/` et s'appliquent avec `sprintsaver skills apply <patch>`.
+- **Détails du moteur** : les `checks` tournent aussi pour un projet `ci-only` (ce sont des commandes que l'utilisateur a choisi d'ajouter) ; un reviewer est une session `review` (mêmes outils, même sortie) qui reçoit en plus le skill de son angle, et ses findings sont préfixés de son nom.
+- **CLI** :
+  - `sprintsaver plugin list | new <id> | link <dossier> | install <url git> | remove <id>`. `install` affiche le manifeste et demande confirmation ;
+  - `sprintsaver skills list | eject <chemin> | apply <patch>` : skills personnalisés ; copie d'un skill de l'outil (`mode: replace`, empreinte de l'original pour que `doctor` signale une copie dépassée) ; application d'un patch de rétro ;
+  - `sprintsaver config default | check | path | schema` : la config complète commentée, générée depuis le schéma zod (descriptions `.describe()`) ; la validation de la config et des plugins ; l'emplacement ; le JSON Schema de la même source, pour l'autocomplétion dans l'éditeur ;
+  - `sprintsaver skill [--install]` affiche ou installe dans `~/.claude/skills/sprintsaver/` un skill qui décrit les réglages, les plugins, les skills remplaçables, les commandes `/saver` et comment valider (`config check`, `plugin list`). L'utilisateur peut alors demander à son Claude « ajoute un lint avant la review » ou « coupe les captures sur ce projet ».
+- **Garde-fous inchangés** : les `checks` et `events` sont des commandes de l'utilisateur, lancées avec l'environnement des commandes du projet (`process-env.ts`), comme `testCommand`. Les sessions des `reviewers` ont les mêmes outils et le même garde-fou qu'une review. Seul l'orchestrateur écrit sur GitLab et pousse : un plugin ne reçoit aucun jeton.
+
+### Conséquences
+
+- **Positives** : l'outil se personnalise sans toucher à son code ; un plugin se partage par un dépôt git ; l'agent de l'utilisateur sait régler l'outil ; les points d'extension réutilisent les boucles et plafonds existants.
+- **Négatives** :
+  - comme chez Herdr, les plugins tournent avec les droits de l'utilisateur, sans sandbox ; seule la confirmation à l'installation protège ;
+  - un skill remplacé ne suit plus les évolutions de celui de l'outil (`skills eject` note l'empreinte de l'original, `doctor` signale l'écart) ;
+  - les skills projet écrits dans `skills/projects/` du dépôt de l'outil sont encore lus, comme couche de l'outil, mais la rétro ne les voit plus : à déplacer dans `~/.sprintsaver/skills/projects/` ;
+  - un `check` lent ou instable rallonge chaque itération de tests.
+- **Hors périmètre** : étapes agent arbitraires (nouvelle phase avec son propre schéma de sortie), place de marché, plugins écrits en TypeScript chargés dans le processus.
+
 ## Hors périmètre v1 (reporté)
 
 - **Sécurité** : allowlist des personnes autorisées à poser `auto::ready`, sandbox Docker, défense contre l'injection de prompt via les tickets.

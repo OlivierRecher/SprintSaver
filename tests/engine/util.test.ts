@@ -5,7 +5,7 @@ import { makeProject } from "../helpers/fakes.js";
 describe("util", () => {
   it("slug de branche : ASCII, 40 caractères max, sans tiret final", () => {
     expect(slugify("Écran « Panier » : total erroné !")).toBe("ecran-panier-total-errone");
-    expect(slugify("a".repeat(39) + " bcd")).toBe("a".repeat(39));
+    expect(slugify(`${"a".repeat(39)} bcd`)).toBe("a".repeat(39));
     expect(slugify("!!!")).toBe("ticket");
     expect(branchName(7, "Fix login")).toBe("sprintsaver/7-fix-login");
   });
@@ -25,6 +25,10 @@ describe("util", () => {
 
   it("fusionne les tests par fichier + nom", () => {
     const t = (name: string, explanation: string) => ({ name, file: "f", change: "added" as const, criteria: [], explanation });
-    expect(mergeTests([t("a", "1"), t("b", "1")], [t("a", "2"), t("c", "1")]).map((x) => `${x.name}${x.explanation}`)).toEqual(["a2", "b1", "c1"]);
+    expect(mergeTests([t("a", "1"), t("b", "1")], [t("a", "2"), t("c", "1")]).map((x) => `${x.name}${x.explanation}`)).toEqual([
+      "a2",
+      "b1",
+      "c1",
+    ]);
   });
 });

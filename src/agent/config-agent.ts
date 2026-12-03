@@ -44,7 +44,9 @@ export function configAgentModels(config: Pick<Config, "models"> | null): { main
 }
 
 const StatusTargetProposal = z.object({
-  kind: z.enum(["native", "label"]).describe("native : statut natif des work items ; label : label du projet (créé par l'orchestrateur s'il n'existe pas)"),
+  kind: z
+    .enum(["native", "label"])
+    .describe("native : statut natif des work items ; label : label du projet (créé par l'orchestrateur s'il n'existe pas)"),
   name: z.string().describe("Nom du statut natif ou du label"),
   id: z.string().describe("Id global du statut natif (gid://…) ; vide pour un label"),
 });
@@ -65,12 +67,16 @@ export const ConfigProposalSchema = z.object({
   buildCommand: z.string().describe("Build utile avant les tests, indicatif (jamais exécuté comme garde-fou) ; vide sinon"),
   testCommand: z
     .string()
-    .describe("Seule commande exécutée pour valider une modification : toutes les vérifications bloquantes de la CI (typecheck, lint, tests…), non interactive ; vide si aucune"),
+    .describe(
+      "Seule commande exécutée pour valider une modification : toutes les vérifications bloquantes de la CI (typecheck, lint, tests…), non interactive ; vide si aucune",
+    ),
   testMode: z.enum(["local", "ci-only"]),
   ciSource: z.enum(["merge_request", "branch"]).describe("Pipeline à surveiller après un push"),
   worktreeInclude: z
     .array(z.string())
-    .describe("Fichiers ignorés par git nécessaires pour lancer les tests et l'application en local (config d'environnement locale, secrets de dev…), copiés depuis le checkout local dans chaque worktree (motifs .gitignore)"),
+    .describe(
+      "Fichiers ignorés par git nécessaires pour lancer les tests et l'application en local (config d'environnement locale, secrets de dev…), copiés depuis le checkout local dans chaque worktree (motifs .gitignore)",
+    ),
   cowDirs: z.array(z.string()).describe("Dossiers de dépendances lourds à cloner en copy-on-write"),
   status: z.object({ inProgress: StatusTargetProposal, inReview: StatusTargetProposal, blocked: StatusTargetProposal }),
   typeLabels: z.object({
@@ -78,7 +84,9 @@ export const ConfigProposalSchema = z.object({
     feature: z.array(z.string()).describe("Labels qui désignent une évolution (créés s'ils n'existent pas)"),
   }),
   toolchain: z.array(ToolchainEntrySchema),
-  prerequisites: z.array(z.string()).describe("Ce que l'utilisateur doit installer ou faire avant le premier ticket, avec la commande ; vide si rien"),
+  prerequisites: z
+    .array(z.string())
+    .describe("Ce que l'utilisateur doit installer ou faire avant le premier ticket, avec la commande ; vide si rien"),
   verification: z.object({
     status: z.enum(["passed", "baseline_red", "broken", "prerequisite_missing", "not_run"]),
     failingTests: z.array(z.string()).describe("Tests rouges sur la branche par défaut (ligne de base)"),
@@ -222,7 +230,10 @@ function toolUses(msg: SDKMessage): { name: string; input: Record<string, unknow
   const content = (msg.message as { content?: unknown }).content;
   if (!Array.isArray(content)) return [];
   return content
-    .filter((b): b is { type: "tool_use"; name: string; input: Record<string, unknown> } => typeof b === "object" && b !== null && (b as { type?: unknown }).type === "tool_use")
+    .filter(
+      (b): b is { type: "tool_use"; name: string; input: Record<string, unknown> } =>
+        typeof b === "object" && b !== null && (b as { type?: unknown }).type === "tool_use",
+    )
     .map((b) => ({ name: b.name, input: b.input ?? {} }));
 }
 
@@ -258,7 +269,8 @@ async function runOnce(
   for await (const msg of queryFn({ prompt, options })) {
     if (transcript) await transcript.write(msg);
     for (const t of toolUses(msg)) {
-      if (t.name === "Agent" || t.name === "Task") say(`  Sous-agent ${String(t.input.subagent_type ?? DETECT_COMMANDS_AGENT)} : versions de toolchain et commandes…`);
+      if (t.name === "Agent" || t.name === "Task")
+        say(`  Sous-agent ${String(t.input.subagent_type ?? DETECT_COMMANDS_AGENT)} : versions de toolchain et commandes…`);
     }
     const text = lastAssistantText(msg);
     if (text) lastText = text;
@@ -277,7 +289,10 @@ async function runOnce(
   return { result, lastText };
 }
 
-function validate(outcome: { result: SDKResultMessage; lastText: string }): { ok: true; data: AgentProposal } | { ok: false; error: string } {
+function validate(outcome: {
+  result: SDKResultMessage;
+  lastText: string;
+}): { ok: true; data: AgentProposal } | { ok: false; error: string } {
   const r = outcome.result;
   if (r.subtype !== "success") return { ok: false, error: "pas de résultat" };
   const candidate = r.structured_output ?? parseJsonFromText(r.result || outcome.lastText);
