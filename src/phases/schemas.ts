@@ -169,7 +169,7 @@ export const RetroOutput = z.object({
   patch: z
     .string()
     .describe(
-      "Diff unifié (git apply) sur le dossier skills/, chemins relatifs à la racine du dépôt SprintSaver. Vide si rien à proposer.",
+      "Diff unifié (git apply) sur les skills de l'utilisateur, chemins relatifs à ~/.sprintsaver (ex. skills/projects/demo.md). Vide si rien à proposer.",
     ),
 });
 export type RetroOutput = z.infer<typeof RetroOutput>;

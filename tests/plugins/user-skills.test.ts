@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { execa } from "execa";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildSkillContext } from "../../src/agent/skills.js";
 import type { ProjectConfig } from "../../src/config/schema.js";
@@ -80,4 +81,40 @@ describe("skills apply", () => {
     await expect(applySkillPatch(patch, home)).rejects.toThrow("inapplicable");
     await expect(applySkillPatch(join(root, "absent.patch"), home)).rejects.toThrow("introuvable");
   });
+
+  it("chemin relatif lu depuis le dossier courant ; ~ versionné dans git n'empêche pas l'application", async () => {
+    await execa("git", ["init", "-q", root]); // dotfiles : le dossier parent de ~/.sprintsaver est un dépôt
+    const home = join(root, "home");
+    const runDir = join(home, "runs", "demo-42");
+    mkdirSync(runDir, { recursive: true });
+    writeFileSync(join(runDir, "retro.patch"), demoPatch);
+    const cwd = process.cwd();
+    process.chdir(runDir);
+    try {
+      await applySkillPatch("retro.patch", home);
+    } finally {
+      process.chdir(cwd);
+    }
+    expect(readFileSync(join(home, "skills", "projects", "demo.md"), "utf8")).toContain("docker compose");
+  });
 });
+
+describe("listSkillOverrides : lien cassé", () => {
+  it("ignore un lien cassé au lieu d'échouer", () => {
+    mkdirSync(join(user, "projects"), { recursive: true });
+    symlinkSync(join(root, "absent.md"), join(user, "projects", "demo.md"));
+    writeFileSync(join(user, "projects", "autre.md"), "# Autre\n");
+    expect(listSkillOverrides(set(), dirs()).map((o) => o.rel)).toEqual(["projects/autre.md"]);
+  });
+});
+
+const demoPatch = [
+  "diff --git a/skills/projects/demo.md b/skills/projects/demo.md",
+  "new file mode 100644",
+  "--- /dev/null",
+  "+++ b/skills/projects/demo.md",
+  "@@ -0,0 +1,2 @@",
+  "+# Projet demo",
+  "+- `npm test` exige `docker compose up -d db`.",
+  "",
+].join("\n");

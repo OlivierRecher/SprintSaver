@@ -6,12 +6,12 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join, normalize, relative, sep } from "node:path";
+import { dirname, join, normalize, relative, resolve, sep } from "node:path";
 import { execa } from "execa";
 import YAML from "yaml";
 import { skillMode, stripFrontmatter } from "../agent/skills.js";
 import { paths, skillsDir } from "../config/paths.js";
-import { projectCommandEnv } from "../process-env.js";
+import { projectCommandEnv, withGitCeiling } from "../process-env.js";
 import { toolVersion } from "../version.js";
 import { USER_PLUGIN_ID } from "./manifest.js";
 import type { PluginSet } from "./registry.js";
@@ -59,10 +59,13 @@ export async function ejectSkill(input: string, opts: { toolSkillsDir?: string; 
 }
 
 /** Applique un patch de rétro ou de recette de lancement aux skills de l'utilisateur (`git apply`). */
-export async function applySkillPatch(patchFile: string, home = paths.home()): Promise<void> {
-  if (!existsSync(patchFile)) throw new SkillError(`patch introuvable : ${patchFile}`);
+export async function applySkillPatch(input: string, home = paths.home()): Promise<void> {
+  // git apply tourne dans `home` : un chemin relatif se lit depuis le dossier de l'utilisateur.
+  const patchFile = resolve(input);
+  if (!existsSync(patchFile)) throw new SkillError(`patch introuvable : ${input}`);
   await mkdir(home, { recursive: true });
-  const opts = { cwd: home, reject: false, all: true, stdin: "ignore", extendEnv: false, env: projectCommandEnv() } as const;
+  const env = withGitCeiling(projectCommandEnv(), dirname(resolve(home)));
+  const opts = { cwd: home, reject: false, all: true, stdin: "ignore", extendEnv: false, env } as const;
   const check = await execa("git", ["apply", "--check", patchFile], opts);
   if (check.exitCode !== 0) throw new SkillError(`patch inapplicable sur ${home} : ${String(check.all ?? "").trim()}`);
   const res = await execa("git", ["apply", patchFile], opts);
@@ -111,7 +114,13 @@ function markdownFiles(root: string): string[] {
     for (const name of entries.sort()) {
       if (name.startsWith(".")) continue;
       const path = join(dir, name);
-      if (statSync(path).isDirectory()) walk(path);
+      let isDir: boolean;
+      try {
+        isDir = statSync(path).isDirectory();
+      } catch {
+        continue; // lien cassé ou entrée illisible
+      }
+      if (isDir) walk(path);
       else if (name.endsWith(".md")) out.push(relative(root, path));
     }
   };

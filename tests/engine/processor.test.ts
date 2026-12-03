@@ -2000,6 +2000,18 @@ describe("plugins (ADR, amendement 9)", () => {
     expect(ext.events[1]).toMatchObject({ project: "demo", iid: 12, mrUrl: expect.stringContaining("merge_requests") });
   });
 
+  it("événement mr.reworked à la fin d'un `/saver fix` livré", async () => {
+    const ext = extensions();
+    const h = harness({ config: { retro: { enabled: false } }, extensions: ext });
+    const state = await h.run();
+    h.agent.on("rework", () => ({ summary: "ok", threads: [], testsAdjusted: [] }));
+    await h.store.save({ ...state, resumeRequest: { kind: "fix", guidance: "renomme x" } });
+    const after = await h.run();
+    expect(after.phase).toBe("finalized");
+    expect(ext.events.map((e) => e.event)).toEqual(["ticket.picked", "ticket.delivered", "mr.reworked"]);
+    expect(ext.events[2]).toMatchObject({ project: "demo", iid: 12, mrUrl: expect.stringContaining("merge_requests") });
+  });
+
   it("événement de blocage avec sa raison ; un plugin en échec ne change rien au ticket", async () => {
     const seen: TicketEvent[] = [];
     const ext = extensions({

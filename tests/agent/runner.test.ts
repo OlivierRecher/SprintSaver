@@ -296,6 +296,9 @@ describe("createAgentRunner", () => {
     expect(fromNpm.npm_config_prefix).toBeUndefined();
     expect(fromNpm.INIT_CWD).toBeUndefined();
     expect(fromNpm.HOME).toBe("/h");
+    // La rétro valide son patch sous ~/.sprintsaver : git ne remonte pas jusqu'à un dépôt de dotfiles.
+    expect(sessionEnv({ HOME: "/h" }, "/h/.sprintsaver").GIT_CEILING_DIRECTORIES).toBe("/h/.sprintsaver");
+    expect(sessionEnv({ HOME: "/h", GIT_CEILING_DIRECTORIES: "/a" }, "/h/.sprintsaver").GIT_CEILING_DIRECTORIES).toBe("/a:/h/.sprintsaver");
   });
 
   it("utilise Sonnet et effort medium pour mr-writeup, et respecte la surcharge de modèle", async () => {

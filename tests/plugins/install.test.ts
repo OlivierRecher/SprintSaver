@@ -33,7 +33,7 @@ const copyClone = (from: string) => async (_url: string, into: string) => {
 describe("plugin new", () => {
   it("crée un plugin valide tel quel, refuse un id invalide ou déjà pris", async () => {
     const dir = await newPlugin("acme.qualite", opts());
-    expect(readFileSync(join(dir, "sprintsaver-plugin.yaml"), "utf8")).toContain("id: acme.qualite");
+    expect(readFileSync(join(dir, "sprintsaver-plugin.yaml"), "utf8")).toContain('id: "acme.qualite"');
     expect(load().plugins.map((p) => p.id)).toEqual(["acme.qualite"]);
     await expect(newPlugin("acme.qualite", opts())).rejects.toThrow(PluginError);
     await expect(newPlugin("Acme Qualité", opts())).rejects.toThrow("id invalide");
@@ -100,6 +100,33 @@ describe("plugin link et remove", () => {
     expect(await removePlugin("acme", async () => true, opts())).toBe(true);
     expect(existsSync(join(pluginsDir, "acme"))).toBe(false);
     await expect(removePlugin("acme", async () => true, opts())).rejects.toThrow("aucun plugin");
+  });
+});
+
+describe("plugin remove : id invalide", () => {
+  it("refuse un id qui sortirait du dossier des plugins, sans rien supprimer", async () => {
+    await newPlugin("acme", opts());
+    writeFileSync(join(root, "config.yaml"), "projects: []");
+    for (const id of ["..", ".", "", "../src", "acme/.."]) {
+      await expect(removePlugin(id, async () => true, opts())).rejects.toThrow("aucun plugin");
+    }
+    expect(existsSync(join(root, "config.yaml"))).toBe(true);
+    expect(existsSync(join(pluginsDir, "acme"))).toBe(true);
+  });
+});
+
+describe("plugin new : manifeste lu par YAML", () => {
+  it("un id numérique reste une chaîne ; une version numérique est acceptée", async () => {
+    await newPlugin("123", opts());
+    const dir = source("v2", "id: v2\nversion: 1.5");
+    const { cpSync } = await import("node:fs");
+    cpSync(dir, join(pluginsDir, "v2"), { recursive: true });
+    const set = load();
+    expect(set.errors).toEqual([]);
+    expect(set.plugins.map((p) => [p.id, p.manifest.version])).toEqual([
+      ["123", "0.1.0"],
+      ["v2", "1.5"],
+    ]);
   });
 });
 

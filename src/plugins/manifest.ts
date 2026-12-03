@@ -19,7 +19,8 @@ export const PluginManifestSchema = z
     id: PluginIdSchema.describe("Identifiant, identique au nom du dossier (ex. acme.qualite)."),
     name: z.string().optional().describe("Nom lisible."),
     description: z.string().optional().describe("Ce que fait le plugin, en une phrase."),
-    version: z.string().default("0.0.0"),
+    // YAML lit `version: 1.0` ou `version: 2` comme un nombre.
+    version: z.union([z.string(), z.number().transform(String)]).default("0.0.0"),
     projects: z.array(z.string().min(1)).optional().describe("Projets concernés (clé `name` de la config). Absent : tous."),
     checks: z
       .array(
@@ -62,8 +63,8 @@ export type PluginManifest = z.infer<typeof PluginManifestSchema>;
 /** Manifeste de départ de `sprintsaver plugin new`, commenté. */
 export function manifestTemplate(id: string): string {
   return `# Plugin SprintSaver (ADR, amendement 9). Référence : sprintsaver skill
-id: ${id}
-name: ${id}
+id: "${id}"
+name: "${id}"
 description: ""
 version: 0.1.0
 # projects: [mon-projet]        # absent : tous les projets

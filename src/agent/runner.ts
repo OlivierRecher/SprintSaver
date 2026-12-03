@@ -15,7 +15,7 @@
 import { toOutputJsonSchema } from "./output-schema.js";
 import { spawn } from "node:child_process";
 import { mkdir, open, type FileHandle } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
   query,
   type EffortLevel,
@@ -36,7 +36,7 @@ import { createGuardHooks } from "./guard-hook.js";
 import { buildSkillContext } from "./skills.js";
 import type { SkillLayer } from "../plugins/registry.js";
 import { trackProcessGroup } from "../process-groups.js";
-import { projectCommandEnv } from "../process-env.js";
+import { projectCommandEnv, withGitCeiling } from "../process-env.js";
 
 /** Signature minimale de `query()` utilisée par le runner (injectable pour les tests). */
 export type QueryFn = (params: { prompt: string; options?: Options }) => AsyncIterable<SDKMessage>;
@@ -85,8 +85,10 @@ export const SESSION_TOOLS = ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "
  * Environnement de la session : celui des commandes du projet (sans les traces du gestionnaire de paquets qui a
  * lancé SprintSaver, voir process-env.ts), sans clé API (auth via le login Claude Code, ADR § 2).
  */
-export function sessionEnv(base: NodeJS.ProcessEnv = process.env): Record<string, string | undefined> {
-  const env: Record<string, string | undefined> = { ...projectCommandEnv(base), CLAUDE_AGENT_SDK_CLIENT_APP: "sprintsaver/0.1.0" };
+export function sessionEnv(base: NodeJS.ProcessEnv = process.env, home = paths.home()): Record<string, string | undefined> {
+  // La rétro valide son patch dans une copie des skills sous ~/.sprintsaver : git ne doit pas y voir un dépôt parent.
+  const project = withGitCeiling(projectCommandEnv(base), resolve(home));
+  const env: Record<string, string | undefined> = { ...project, CLAUDE_AGENT_SDK_CLIENT_APP: "sprintsaver/0.1.0" };
   delete env.ANTHROPIC_API_KEY;
   return env;
 }

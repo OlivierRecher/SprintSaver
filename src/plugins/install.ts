@@ -88,6 +88,8 @@ export async function removePlugin(
   confirm: (message: string) => Promise<boolean>,
   opts: PluginOpsOptions = {},
 ): Promise<boolean> {
+  // L'id devient un chemin supprimé récursivement : « .. » viserait ~/.sprintsaver entier.
+  if (!PluginIdSchema.safeParse(id).success) throw new PluginError(`aucun plugin ${id} dans ${dirOf(opts)}`);
   const target = join(dirOf(opts), id);
   if (isLink(target)) {
     await unlink(target);
@@ -140,7 +142,7 @@ function isLink(path: string): boolean {
 }
 
 async function gitClone(url: string, into: string): Promise<void> {
-  const res = await execa("git", ["clone", "--depth", "1", url, into], {
+  const res = await execa("git", ["clone", "--depth", "1", "--", url, into], {
     reject: false,
     all: true,
     stdin: "ignore",
