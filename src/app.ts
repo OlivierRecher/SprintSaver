@@ -30,7 +30,6 @@ export interface App {
 }
 
 export function buildApp(config: Config): App {
-  // Une seule connexion, celle de glab : l'API et git relisent le même jeton (ADR, amendement 2).
   const token = glabToken(hostOf(config.gitlab.url));
   const gitlab = createGitLabApi(config, {}, token);
   const git = createGitOps({
@@ -38,7 +37,6 @@ export function buildApp(config: Config): App {
     authorName: config.git.authorName,
     authorEmail: config.git.authorEmail,
   });
-  // Plugins (ADR, amendement 9) : un plugin invalide est écarté, jamais bloquant.
   const plugins = loadPlugins();
   for (const e of plugins.errors) log.warn({ plugin: e.entry }, `Plugin « ${e.entry} » ignoré : ${e.message}`);
   const extensions = createExtensions(plugins);
