@@ -25,7 +25,7 @@ import type {
   TicketState,
 } from "../../src/contracts.js";
 import { ConfigSchema, ProjectConfigSchema, type AgentPhase, type Config, type ProjectConfig } from "../../src/config/schema.js";
-import { parseCheckboxes } from "../../src/domain/checkboxes.js";
+import { ticketCheckboxes } from "../../src/domain/checkboxes.js";
 import type { AgentProposal } from "../../src/agent/config-agent.js";
 
 export function makeProject(over: Partial<ProjectConfig> = {}): ProjectConfig {
@@ -498,7 +498,7 @@ export class FakeAgent implements AgentRunner {
   }
 
   private defaultOutput(phase: AgentPhase): unknown {
-    const boxes = parseCheckboxes(this.gitlab.issue.description);
+    const boxes = ticketCheckboxes(this.gitlab.issue.description, this.gitlab.notes);
     const fix = { summary: "corrigé", rootCause: "cause", testsAdjusted: [], unrelatedToTicket: false };
     switch (phase) {
       case "analyse":

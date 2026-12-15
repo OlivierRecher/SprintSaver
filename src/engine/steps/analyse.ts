@@ -3,7 +3,7 @@
  * commentaire de prise en charge. Mode plan : pause jusqu'à `/saver go`.
  */
 import type { AnalysisResult } from "../../contracts.js";
-import { parseCheckboxes } from "../../domain/checkboxes.js";
+import { ticketCheckboxes } from "../../domain/checkboxes.js";
 import { pickupComment } from "../../domain/comments.js";
 import { AnalyseOutput } from "../../phases/schemas.js";
 import { buildAnalysePrompt } from "../../phases/prompts.js";
@@ -13,16 +13,8 @@ import { typeFromIssue } from "../util.js";
 
 export async function analyse(run: TicketRun): Promise<void> {
   const ticket = await run.ticketContext();
-  const boxes = parseCheckboxes(ticket.issue.description);
-  if (boxes.length === 0) {
-    throw new TicketBlocked({
-      kind: "needs-info",
-      reason: "le ticket ne contient aucune case à cocher",
-      questions: [
-        "Le ticket ne contient aucune case à cocher : ajoutez les critères d'acceptation dans la description sous forme de cases (`- [ ] …`), une par comportement attendu.",
-      ],
-    });
-  }
+  // Cases de la description et des commentaires ; sans case, l'analyse s'appuie sur le texte du ticket.
+  const boxes = ticketCheckboxes(ticket.issue.description, ticket.notes);
 
   const hint = typeFromIssue(ticket.issue, run.project);
   const res = await run.runAgent(
@@ -49,6 +41,7 @@ export async function analyse(run: TicketRun): Promise<void> {
         index: b.index,
         text: b.text,
         checkedInitially: b.checked,
+        ...(b.noteId !== undefined ? { noteId: b.noteId, noteAuthor: b.noteAuthor } : {}),
         testable: c?.testable ?? false,
         reason: c?.reason ?? "non classé par l'analyse",
       };

@@ -50,6 +50,7 @@ export interface RawCriterion {
   index: number;
   text: string;
   checked: boolean;
+  noteAuthor?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -225,7 +226,7 @@ export function ticketBlock(ticket: TicketContext): string {
 }
 
 function criterionLine(c: Criterion | RawCriterion): string {
-  const base = `- [${c.index}] ${c.text}`;
+  const base = `- [${c.index}] ${c.text}${c.noteAuthor !== undefined ? ` (commentaire de @${c.noteAuthor})` : ""}`;
   if (!("testable" in c) || c.testable === undefined) return base;
   return c.testable
     ? `${base}\n  → testable${c.reason ? ` : ${c.reason}` : ""}`
@@ -328,7 +329,9 @@ export function buildAnalysePrompt(input: {
     "",
     "1. Lis la description, tous les commentaires, les images jointes et les tickets liés.",
     "2. Cherche des précédents (tickets fermés, MR mergées, historique git) selon ton skill, et juge leur pertinence.",
-    `3. Classe chacune des ${input.criteria.length} cases à cocher (index 0 à ${Math.max(0, input.criteria.length - 1)}) en testable ou non testable, avec une raison d'une ligne. Une entrée par index, sans en omettre.`,
+    input.criteria.length > 0
+      ? `3. Classe chacune des ${input.criteria.length} cases à cocher (index 0 à ${input.criteria.length - 1}) en testable ou non testable, avec une raison d'une ligne. Une entrée par index, sans en omettre.`
+      : "3. Le ticket n'a aucune case à cocher : laisse `criteria` vide et déduis le comportement attendu de la description et des commentaires.",
     "4. Rédige un plan court et liste les hypothèses prises sur les ambiguïtés mineures.",
     "5. Ne pose une question bloquante que si, sans réponse, l'implémentation risque d'être fausse. Sinon, prends une hypothèse.",
     "",

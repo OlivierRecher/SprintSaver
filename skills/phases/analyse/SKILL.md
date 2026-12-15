@@ -24,7 +24,7 @@ Le skill du type de ticket (bug ou feature) précise quoi chercher en plus, nota
 
 ## 3. Classer chaque case à cocher
 
-Tu reçois la liste des cases avec leur index. Rends une entrée par case, au même index, y compris pour les cases déjà cochées.
+Tu reçois la liste des cases avec leur index : celles de la description, puis celles des commentaires (marquées de leur auteur). Rends une entrée par case, au même index, y compris pour les cases déjà cochées. Sans case, laisse `criteria` vide : l'absence de case n'est pas une raison de bloquer.
 
 - **Testable** : un test automatisé lancé par la commande de test du dépôt peut vérifier le critère par une assertion. Juge avec l'infrastructure qui existe. Un comportement d'interface est testable si le dépôt a des tests de composants ou e2e capables de l'observer, ou si la logique sous-jacente se teste à un niveau inférieur sans trahir le critère.
 - **Non testable** : validation PO ou métier, déploiement, configuration d'un environnement, documentation externe ou wiki, communication à l'équipe, critère subjectif (« plus clair », « rapide » sans seuil), action manuelle hors du dépôt. Une case que son auteur a suffixée « (vérification manuelle) » est non testable : respecte ce choix.

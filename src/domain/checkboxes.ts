@@ -1,4 +1,6 @@
-/** Cases à cocher markdown de la description d'un ticket (ADR § 5). */
+/** Cases à cocher markdown d'un ticket : description et commentaires (ADR § 5). */
+import type { Note } from "../contracts.js";
+import { SIGNATURE } from "./comments.js";
 
 export interface Checkbox {
   /** Index 0-based dans l'ordre d'apparition (hors blocs de code et commentaires HTML). */
@@ -164,6 +166,32 @@ export function checkBoxesByText(markdown: string, items: { index: number; text:
   }
   const offsets = boxes.filter((b) => taken.has(b.index) && !b.checked).map((b) => b.markOffset);
   return applyMarks(markdown, offsets);
+}
+
+/** Case d'un ticket : de la description, ou d'un commentaire (`noteId`, `noteAuthor`). */
+export interface TicketCheckbox extends Checkbox {
+  noteId?: number;
+  noteAuthor?: string;
+}
+
+/**
+ * Critères du ticket : les cases de la description, puis celles des commentaires dans l'ordre chronologique.
+ * Les commentaires de SprintSaver sont ignorés, de même qu'une case déjà vue (même texte).
+ * Les index se suivent : ceux de la description sont donc aussi ses index propres.
+ */
+export function ticketCheckboxes(description: string, notes: Note[]): TicketCheckbox[] {
+  const result: TicketCheckbox[] = parseCheckboxes(description);
+  const seen = new Set(result.map((b) => normalizeText(b.text)));
+  for (const note of notes) {
+    if (note.body.includes(SIGNATURE)) continue;
+    for (const box of parseCheckboxes(note.body)) {
+      const key = normalizeText(box.text);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push({ ...box, index: result.length, noteId: note.id, noteAuthor: note.authorUsername });
+    }
+  }
+  return result;
 }
 
 /** Remplace le caractère entre crochets par `x` aux offsets donnés (croissants). */

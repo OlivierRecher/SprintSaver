@@ -52,6 +52,7 @@ Conséquence : on ne plafonne pas un budget en dollars. Les plafonds portent sur
 - La phase d'analyse classe chaque case comme **testable** ou **non testable**.
 - Une case n'est cochée que si un test la prouve et que la vérification indépendante (§ 7) l'a confirmé. C'est l'orchestrateur qui coche les cases à la livraison.
 - Les cases non testables restent décochées. Elles sont listées dans la MR avec une raison d'une ligne et **ne bloquent pas** la livraison.
+- *(Amendement 10 : les cases des commentaires comptent aussi, et l'absence de case ne bloque plus.)*
 - S'il n'y a aucune case, ou en cas d'ambiguïté bloquante, l'outil passe le ticket en *bloqué*, pose ses questions en commentaire et mentionne l'auteur. Les ambiguïtés mineures sont tranchées par des hypothèses documentées dans la MR.
 
 ### 6. Worktrees isolés et préparés
@@ -511,6 +512,21 @@ Herdr sert de modèle : l'outil marche sans config, un plugin est un dossier ave
   - les skills projet écrits dans `skills/projects/` du dépôt de l'outil sont encore lus, comme couche de l'outil, mais la rétro ne les voit plus : à déplacer dans `~/.sprintsaver/skills/projects/` ;
   - un `check` lent ou instable rallonge chaque itération de tests.
 - **Hors périmètre** : étapes agent arbitraires (nouvelle phase avec son propre schéma de sortie), place de marché, plugins écrits en TypeScript chargés dans le processus.
+
+## Amendement 10 — Cases des commentaires, ticket sans case (2026-12-03)
+
+- **Statut** : accepté. Modifie le § 5.
+
+### Décision
+
+- **Sources** : les critères sont les cases de la description, puis celles des commentaires dans l'ordre chronologique. Les commentaires signés de l'outil sont ignorés, de même qu'une case dont le texte est déjà vu. Les index se suivent : ceux de la description restent ses index propres.
+- **Ticket sans case** : l'analyse a lieu quand même, sans critère, à partir du texte du ticket. Seules les questions bloquantes de l'analyse mettent le ticket en *bloqué*.
+- **Cochage** : seules les cases de la description sont cochées à la livraison. Celles des commentaires appartiennent à leurs auteurs et restent telles quelles.
+
+### Conséquences
+
+- **Positives** : un critère ajouté en commentaire est pris en compte ; un ticket court ne bloque plus pour une question de forme.
+- **Négatives** : sans case, aucun critère n'est prouvé par un test dédié (pas de phase d'écriture des tests, pas de vérification des critères) ; une case prouvée venue d'un commentaire n'est pas cochée sur GitLab.
 
 ## Hors périmètre v1 (reporté)
 

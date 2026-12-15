@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkBoxes, checkBoxesByText, parseCheckboxes } from "../../src/domain/checkboxes.js";
+import { checkBoxes, checkBoxesByText, parseCheckboxes, ticketCheckboxes } from "../../src/domain/checkboxes.js";
+import { SIGNATURE } from "../../src/domain/comments.js";
 
 describe("parseCheckboxes", () => {
   it("repère toutes les puces et numérotations", () => {
@@ -221,5 +222,28 @@ describe("checkBoxesByText", () => {
         { index: 2, text: "même" },
       ]),
     ).toBe("- [ ] intro\n- [x] même\n- [x] même");
+  });
+});
+
+describe("ticketCheckboxes", () => {
+  const note = (id: number, body: string, authorUsername = "bob") => ({ id, authorUsername, body, createdAt: "2026-11-02T10:00:00Z" });
+
+  it("ajoute les cases des commentaires après celles de la description, index continus", () => {
+    const boxes = ticketCheckboxes("- [ ] a\n- [x] b", [note(5, "- [ ] c"), note(6, "texte\n* [x] d", "carol")]);
+    expect(boxes).toEqual([
+      { index: 0, text: "a", checked: false, line: 0 },
+      { index: 1, text: "b", checked: true, line: 1 },
+      { index: 2, text: "c", checked: false, line: 0, noteId: 5, noteAuthor: "bob" },
+      { index: 3, text: "d", checked: true, line: 1, noteId: 6, noteAuthor: "carol" },
+    ]);
+  });
+
+  it("ignore les commentaires de SprintSaver et les cases déjà vues", () => {
+    const boxes = ticketCheckboxes("- [ ] a", [note(5, `- [ ] x\n\n${SIGNATURE}`), note(6, "- [ ]  a \n- [ ] b\n- [ ] b")]);
+    expect(boxes.map((b) => b.text)).toEqual(["a", "b"]);
+  });
+
+  it("sans case dans la description, prend celles des commentaires", () => {
+    expect(ticketCheckboxes("Texte libre.", [note(5, "- [ ] a")]).map((b) => [b.index, b.noteId])).toEqual([[0, 5]]);
   });
 });

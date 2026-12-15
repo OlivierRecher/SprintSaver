@@ -39,10 +39,11 @@ export async function deliver(run: TicketRun): Promise<void> {
   const proven = state.proofs.filter((p) => p.proven && testable.some((c) => c.index === p.index)).map((p) => p.index);
   if (!steps.boxesChecked) {
     // Par index ET texte : la description a pu changer depuis l'analyse (case ajoutée ou déplacée).
+    // Seules les cases de la description sont cochées : celles des commentaires appartiennent à leurs auteurs.
     const fresh = await gitlab.getIssue(project.id, run.iid);
     const checked = checkBoxesByText(
       fresh.description,
-      proven.map((index) => ({ index, text: analysis.criteria.find((c) => c.index === index)?.text ?? "" })),
+      analysis.criteria.filter((c) => c.noteId === undefined && proven.includes(c.index)).map((c) => ({ index: c.index, text: c.text })),
     );
     if (checked !== fresh.description) await gitlab.updateIssueDescription(project.id, run.iid, checked);
     steps.boxesChecked = true;

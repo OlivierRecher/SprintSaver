@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { SIGNATURE } from "../../src/domain/comments.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -297,14 +298,37 @@ describe("blocages à l'analyse", () => {
     expect(existsSync(state.worktreePath)).toBe(true);
   });
 
-  it("aucune case à cocher : blocage sans session d'analyse", async () => {
+  it("aucune case à cocher : pas de blocage, l'analyse part du texte du ticket", async () => {
     const h = harness({ config: { retro: { enabled: false } } });
     h.gitlab.issue = { ...h.gitlab.issue, description: "Juste du texte.\n\n```\n- [ ] dans un bloc de code\n```" };
     const state = await h.run();
-    expect(state.phase).toBe("blocked");
-    expect(h.agent.phases()).toEqual([]);
-    expect(h.gitlab.comments.at(-1)).toContain("aucune case à cocher");
-    expect(h.gitlab.comments.at(-1)).toContain("@alice");
+    expect(state.phase).toBe("finalized");
+    expect(state.analysis?.criteria).toEqual([]);
+    expect(h.agent.requests[0]!.prompt).toContain("aucune case à cocher");
+    expect(h.agent.phases()).not.toContain("write-tests");
+    expect(h.gitlab.comments.join("\n")).not.toContain("Précisions nécessaires");
+  });
+
+  it("cases dans les commentaires : critères en plus, seule la description est cochée", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    h.gitlab.issue = { ...h.gitlab.issue, description: "Contexte.\n\n- [ ] le bouton affiche le total" };
+    h.gitlab.notes = [
+      {
+        id: 5,
+        authorUsername: "bob",
+        body: "Aussi :\n- [ ] le total est arrondi\n- [ ] le bouton affiche le total",
+        createdAt: "2026-11-02T10:00:00Z",
+      },
+      { id: 6, authorUsername: "me", body: `- [ ] case de SprintSaver\n\n${SIGNATURE}`, createdAt: "2026-11-02T11:00:00Z" },
+    ];
+    const state = await h.run();
+    expect(state.phase).toBe("finalized");
+    expect(state.analysis?.criteria.map((c) => [c.index, c.text, c.noteId])).toEqual([
+      [0, "le bouton affiche le total", undefined],
+      [1, "le total est arrondi", 5],
+    ]);
+    expect(h.agent.requests[0]!.context).toContain("[1] le total est arrondi (commentaire de @bob)");
+    expect(h.gitlab.descriptions.at(-1)).toBe("Contexte.\n\n- [x] le bouton affiche le total");
   });
 });
 
@@ -1802,7 +1826,9 @@ describe("reprise par commande : retry <phase>, consigne, skip review", () => {
 describe("blocage : commande proposée et réponse attendue", () => {
   it("un blocage faute d'information attend la réponse de l'auteur ; un autre blocage non", async () => {
     const h = harness();
-    h.gitlab.issue = { ...h.gitlab.issue, description: "pas de cases" };
+    h.agent.on("analyse", [
+      { type: "feature", summary: "s", plan: [], criteria: [], precedents: [], assumptions: [], blockingQuestions: ["Quel arrondi ?"] },
+    ]);
     const state = await h.run();
     expect(state.phase).toBe("blocked");
     expect(state.blockedNeedsInfo).toBe(true);
@@ -1810,7 +1836,7 @@ describe("blocage : commande proposée et réponse attendue", () => {
     expect(h.gitlab.comments.at(-1)).toContain("l'analyse reprend dès votre réponse");
 
     // La réponse relance l'analyse : le blocage précédent est oublié.
-    h.gitlab.issue = { ...h.gitlab.issue, description: "- [ ] le total s'affiche" };
+    delete h.agent.handlers.analyse;
     await h.store.save({ ...state, resumeRequest: { kind: "retry" } });
     const resumed = await h.run();
     expect(resumed.blockedNeedsInfo).toBeUndefined();
@@ -2021,10 +2047,18 @@ describe("plugins (ADR, amendement 9)", () => {
       },
     });
     const h = harness({ config: { retro: { enabled: false } }, extensions: ext });
-    h.gitlab.issue.description = "Pas de case à cocher.";
+    h.agent.on("analyse", () => ({
+      type: "feature",
+      summary: "s",
+      plan: [],
+      criteria: [],
+      precedents: [],
+      assumptions: [],
+      blockingQuestions: ["Quel arrondi ?"],
+    }));
     const st = await h.run();
     expect(st.phase).toBe("blocked");
     expect(seen.map((e) => e.event)).toEqual(["ticket.picked", "ticket.blocked"]);
-    expect(seen[1]?.reason).toContain("case à cocher");
+    expect(seen[1]?.reason).toContain("ambiguïtés bloquantes");
   });
 });

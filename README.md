@@ -79,7 +79,7 @@ Git ≥ 2.30 est requis (`--force-if-includes`).
 
 ### Cycle de vie d'un ticket
 
-1. Tu poses `auto::ready` sur un ticket qui contient des cases à cocher (`- [ ] …`).
+1. Tu poses `auto::ready` sur un ticket. Ses critères d'acceptation sont les cases à cocher (`- [ ] …`) de la description et des commentaires ; sans case, l'analyse part du texte du ticket.
 2. SprintSaver retire le label, passe le ticket « en cours » et l'analyse. Il commente son plan et son classement des critères (testables ou non).
 3. Il écrit les tests (red), puis le code. Il boucle sur les tests jusqu'au vert, puis sur la review jusqu'à zéro finding bloquant.
 4. Il pousse la branche `sprintsaver/<iid>-…` et ouvre une MR Draft, puis boucle sur la CI.

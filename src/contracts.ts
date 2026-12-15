@@ -424,10 +424,13 @@ export const TICKET_PHASES = [
 export type TicketPhase = (typeof TICKET_PHASES)[number] | "blocked";
 
 export interface Criterion {
-  /** Index de la case dans l'ordre d'apparition de la description (0-based). */
+  /** Index de la case : description d'abord, puis commentaires (0-based). */
   index: number;
   text: string;
   checkedInitially: boolean;
+  /** Commentaire d'où vient la case ; absent pour une case de la description. */
+  noteId?: number;
+  noteAuthor?: string;
   testable?: boolean;
   /** Raison si non testable. */
   reason?: string;
