@@ -78,3 +78,5 @@ events:                         # ne bloquent jamais le ticket ; délai de 30 s
 ## Piloter un ticket depuis GitLab
 
 En commentaire du ticket ou de la MR, une commande par ligne : `/saver status`, `retry [phase] [consigne]`, `skip ci`, `skip review`, `plan` puis `go`, `stop`, `abort`, `fix [consigne]` (retouche d'une MR livrée), `next`, `opus`, `budget 4h`, `no-chrome`, `restart confirm`. `/saver help` les liste.
+
+`sprintsaver ui` ouvre l'interface de suivi dans le navigateur : ticket en cours en direct, ce qui attend l'utilisateur, file d'attente, livraisons. Ses boutons postent ces mêmes commandes en commentaire du ticket (compte glab de l'utilisateur) ; elle n'a aucun réglage.

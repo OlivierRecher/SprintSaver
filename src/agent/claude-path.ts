@@ -60,8 +60,3 @@ export function resolveClaudeExecutable(): string {
   cached ??= findClaudeExecutable();
   return cached;
 }
-
-/** Pour les tests. */
-export function resetClaudeExecutableCache(): void {
-  cached = undefined;
-}

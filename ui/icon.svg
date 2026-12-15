@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SprintSaver">
+  <rect width="64" height="64" rx="16" fill="#2a2420"/>
+  <circle cx="32" cy="32" r="16" fill="none" stroke="#fffaf4" stroke-width="9"/>
+  <circle cx="32" cy="32" r="16" fill="none" stroke="#ff5a1f" stroke-width="9" stroke-dasharray="12.566 12.566" stroke-dashoffset="6.283" transform="rotate(-45 32 32)"/>
+  <circle cx="32" cy="32" r="20.5" fill="none" stroke="#2a2420" stroke-width="0.8" opacity=".35"/>
+</svg>

@@ -2,6 +2,18 @@
   "name": "sprintsaver",
   "version": "0.1.0",
   "description": "Prend en charge les tickets GitLab étiquetés auto::ready et livre une MR prête à relire, via le Claude Agent SDK.",
+  "keywords": [
+    "gitlab",
+    "claude",
+    "agent",
+    "merge-request",
+    "automation",
+    "cli"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OlivierRecher/SprintSaver.git"
+  },
   "type": "module",
   "private": true,
   "bin": {
@@ -19,6 +31,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e:local": "tsx scripts/e2e-local.ts",
+    "ui:demo": "tsx scripts/ui-demo.ts",
     "check": "npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {
@@ -42,6 +55,7 @@
     "dist",
     "skills",
     "agent-skill",
+    "ui",
     "docs",
     "README.md"
   ]

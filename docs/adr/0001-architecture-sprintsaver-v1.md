@@ -528,6 +528,33 @@ Herdr sert de modèle : l'outil marche sans config, un plugin est un dossier ave
 - **Positives** : un critère ajouté en commentaire est pris en compte ; un ticket court ne bloque plus pour une question de forme.
 - **Négatives** : sans case, aucun critère n'est prouvé par un test dédié (pas de phase d'écriture des tests, pas de vérification des critères) ; une case prouvée venue d'un commentaire n'est pas cochée sur GitLab.
 
+## Amendement 11 — Interface de suivi dans le navigateur (2026-12-15)
+
+- **Statut** : accepté. Complète l'amendement 8.
+
+### Contexte
+
+Pour savoir où en est SprintSaver, il faut lancer `sprintsaver status` dans un terminal ou ouvrir le commentaire de statut de chaque ticket sur GitLab. Rien ne montre ce que fait la session en cours, ni ce qui attend l'utilisateur d'un coup d'œil. Agir demande d'aller écrire une commande `/saver` sur le bon ticket.
+
+### Décision
+
+- **`sprintsaver ui`** sert une page de suivi sur `127.0.0.1` (port 7420 par défaut, ou le suivant s'il est pris) et ouvre le navigateur. C'est un processus à part, sans verrou : il tourne avec ou sans `watch`.
+- **Lecture** : la page lit les fichiers de `~/.sprintsaver/` (états, résumés de phase, curseurs des commandes, verrou de `watch`) et la fin du transcript de la session en cours, pour en montrer les derniers appels d'outils. Elle lit aussi la file GitLab, au plus une fois par minute. Le HTML est rendu côté serveur (`src/ui/render.ts`, sans framework ni build en plus) et le contenu se rafraîchit toutes les 3 s (ETag : rien n'est renvoyé quand rien n'a changé).
+- **Le ticket en cours est déduit** : `run projet#iid` dans le verrou le désigne ; avec `watch`, c'est le ticket à reprendre dont l'activité (état ou transcript) est la plus récente.
+- **Actions = commentaires GitLab** : un bouton poste, avec le compte glab, la commande `/saver` correspondante en commentaire du ticket ; pour un blocage « informations manquantes », il poste la réponse de l'utilisateur. Le serveur n'écrit rien d'autre : ni état, ni curseur, ni label. `watch` lit le commentaire comme une commande tapée sur GitLab (réaction ✅ ou ❌, réponse), si bien que tout reste tracé sur le ticket.
+  - Seules les commandes que le moteur accepterait dans l'état du ticket sont proposées (`stop`, `abort`, `go`, `retry`, `retry <phase>`, `skip ci`, `skip review`, `fix`, `next`, `plan`), et le serveur les recalcule à l'envoi. `restart`, `status`, `help` et les options `opus`, `budget`, `no-chrome` restent sur GitLab.
+  - Une consigne facultative suit la commande. Ses lignes vides sont retirées et une ligne qui commencerait par `>` ou `/saver` est échappée : le parseur lit la consigne entière, et rien d'autre.
+  - Les actions sont coupées, avec la raison affichée, si le compte de la connexion glab n'est pas écouté par `watch` (jeton de projet hors de `commands.allowedUsers`) ou si `commands.enabled` est faux.
+- **Sécurité** : le serveur n'écoute que l'hôte local et refuse tout autre nom d'hôte (DNS rebinding). Un envoi exige le jeton de la page, tiré au démarrage, et une origine locale ; une autre page du navigateur ne peut pas lire ce jeton. La CSP n'autorise que les fichiers du serveur, et aucun script tiers n'est chargé.
+
+### Conséquences
+
+- **Positives** : l'avancement se suit en direct, sans terminal ; ce qui attend l'utilisateur passe en premier ; une action reste visible et tracée sur GitLab ; aucun nouveau canal vers le moteur.
+- **Négatives** :
+  - une action attend le prochain passage de `watch` (≈ 30 s) ; sans `watch`, elle attend son démarrage, ce que la page signale ;
+  - le ticket « en cours » est déduit du verrou et de l'activité récente, pas déclaré par le moteur ;
+  - une page de plus à tenir à jour quand l'état d'un ticket ou les commandes évoluent (`src/ui/actions.ts` reprend les règles de `engine/commands.ts`).
+
 ## Hors périmètre v1 (reporté)
 
 - **Sécurité** : allowlist des personnes autorisées à poser `auto::ready`, sandbox Docker, défense contre l'injection de prompt via les tickets.

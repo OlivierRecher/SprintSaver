@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** Racine des données SprintSaver. Surchargeable par SPRINTSAVER_HOME (utile pour les tests). */
 export function sprintsaverHome(): string {
@@ -24,10 +25,10 @@ export const paths = {
   userSkills: () => join(sprintsaverHome(), "skills"),
 };
 
-/** Racine du dépôt SprintSaver (pour trouver skills/). */
+/** Racine du dépôt SprintSaver (pour trouver skills/ et ui/). */
 export function toolRoot(): string {
-  // src/config/paths.ts -> racine ; dist/cli/index.js -> racine
-  const here = new URL(".", import.meta.url).pathname;
+  // src/config/paths.ts -> racine ; dist/config/paths.js -> racine. fileURLToPath décode les espaces et accents du chemin.
+  const here = fileURLToPath(new URL(".", import.meta.url));
   return join(here, "..", "..");
 }
 
