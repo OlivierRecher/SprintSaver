@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { Command, CommanderError } from "commander";
+import { Command, CommanderError, InvalidArgumentError } from "commander";
 import { ConfigError } from "../config/load.js";
 import { LockError } from "../state/lock.js";
 import { InvalidRunOption } from "../engine/processor.js";
@@ -8,6 +8,7 @@ import { watchCommand } from "./watch.js";
 import { runCommand } from "./run.js";
 import { statusCommand } from "./status.js";
 import { doctorCommand } from "./doctor.js";
+import { DEFAULT_UI_PORT, uiCommand } from "./ui.js";
 import { PluginError } from "../plugins/install.js";
 import { SkillError } from "../plugins/user-skills.js";
 import {
@@ -128,8 +129,30 @@ program
   .action(action(() => statusCommand()));
 
 program
+  .command("ui")
+  .description("Interface de suivi dans le navigateur : ticket en cours en direct, action requise, backlog, livraisons")
+  .option("--port <port>", `port local (défaut ${DEFAULT_UI_PORT}, ou le suivant s'il est pris)`, (v: string) => {
+    const port = Number(v);
+    if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new InvalidArgumentError("port entre 1 et 65535 attendu");
+    return port;
+  })
+  .option("--no-open", "n'ouvre pas le navigateur")
+  .addHelpText(
+    "after",
+    `
+La page lit ~/.sprintsaver (états, sessions, verrou de watch) et la file GitLab, et se met à jour toute seule.
+Ses boutons postent la commande /saver correspondante en commentaire du ticket, avec ton compte glab :
+watch la lit comme une commande tapée sur GitLab. Servie sur 127.0.0.1 seulement.`,
+  )
+  .action(
+    action((opts: { port?: number; open: boolean }) =>
+      uiCommand({ open: opts.open, ...(opts.port !== undefined ? { port: opts.port } : {}) }),
+    ),
+  );
+
+program
   .command("doctor")
-  .description("Vérifie la config, git, le token GitLab et Claude Code")
+  .description("Vérifie la config, git, glab et sa connexion à chaque projet, Claude Code et les plugins")
   .option("--smoke", "lance aussi une courte session agent de test")
   .action(action((opts: { smoke?: boolean }) => doctorCommand(opts)));
 
@@ -209,7 +232,7 @@ program
 try {
   await program.parseAsync(process.argv);
 } catch (err) {
-  // --help, --version, argument manquant : commander a déjà affiché le message.
+  // --help, argument manquant : commander a déjà affiché le message.
   if (err instanceof CommanderError) process.exitCode = err.exitCode;
   else throw err;
 }

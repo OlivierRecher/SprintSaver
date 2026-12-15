@@ -49,6 +49,21 @@ export function buildApp(config: Config): App {
   return { config, gitlab, git, agent, store, recorder, commandStore, commands, processor, plugins, purgeOldRuns };
 }
 
+/** Ce que lit l'interface de suivi (`sprintsaver ui`) : les fichiers locaux, et GitLab par la connexion glab. */
+export interface UiApp {
+  config: Config;
+  gitlab: GitLabApi;
+  store: StateStore;
+  recorder: RunRecorder;
+  commandStore: CommandStore;
+}
+
+export function buildUiApp(config: Config): UiApp {
+  // Le jeton n'est lu qu'au premier appel : sans glab, la page reste lisible et signale la file et les actions indisponibles.
+  const gitlab = createGitLabApi(config, {}, glabToken(hostOf(config.gitlab.url)));
+  return { config, gitlab, store: createStateStore(), recorder: createRunRecorder(), commandStore: createCommandStore() };
+}
+
 /** Session agent de test (doctor --smoke). */
 export function runAgentSmokeTest(cwd: string): ReturnType<typeof agentSmokeTest> {
   return agentSmokeTest(cwd);

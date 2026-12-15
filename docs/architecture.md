@@ -10,7 +10,9 @@ Du code **déterministe** (statuts, boucles, plafonds, git, GitLab) pilote des *
 
 ```mermaid
 flowchart TD
-  CLI["cli/ : init, watch, run, status, doctor"] --> APP["app.ts : assemble les implémentations"]
+  CLI["cli/ : init, watch, run, status, ui, doctor"] --> APP["app.ts : assemble les implémentations"]
+  CLI --> UI["ui/ : interface de suivi, lecture seule + commentaires /saver"]
+  UI -->|interfaces de contracts.ts| PORTS
   APP --> ENGINE["engine/ : moteur d'un ticket"]
   ENGINE -->|interfaces de contracts.ts| PORTS
   subgraph PORTS["Implémentations"]
@@ -55,6 +57,10 @@ Hors de la table : `block.ts` (blocage, appelé sur toute erreur), `retro.ts` (f
 
 **Règle d'une étape** : elle lit et modifie `run.state`, lance ses sessions par `run.runAgent` (qui enregistre le résumé de phase), commite par `run.commit` et lève `TicketBlocked` pour bloquer le ticket. Les boucles s'appellent entre elles (la CI relance tests et review), jamais l'inverse.
 
+## L'interface de suivi
+
+`sprintsaver ui` (ADR amendement 11) est un processus à part, sans verrou. `ui/snapshot.ts` assemble ce que la page affiche à partir des mêmes contrats que le moteur (`StateStore`, `RunRecorder`, `CommandStore`) et de la file GitLab ; `ui/render.ts` en fait du HTML, rafraîchi toutes les 3 s par `ui/app.js`. Une action ne touche jamais l'état : `ui/actions.ts` choisit les commandes valides et le serveur poste le commentaire `/saver` sur le ticket, que `watch` lit comme les autres. `npm run ui:demo` la lance sur des données synthétiques.
+
 ## Où modifier quoi
 
 | Je veux… | Fichier |
@@ -65,7 +71,8 @@ Hors de la table : `block.ts` (blocage, appelé sur toute erreur), `retro.ts` (f
 | changer un texte posté sur GitLab | `src/domain/comments.ts`, `mr-description.ts`, `status-note.ts` |
 | changer l'enchaînement ou une boucle | `src/engine/steps/` |
 | ajouter un réglage | `src/config/schema.ts` (valeur par défaut obligatoire) |
-| ajouter une commande `/saver` | `src/domain/commands.ts` (parseur) puis `src/engine/commands.ts` |
+| ajouter une commande `/saver` | `src/domain/commands.ts` (parseur) puis `src/engine/commands.ts` ; son bouton éventuel dans `src/ui/actions.ts` |
+| changer l'interface de suivi | `src/ui/render.ts` (HTML), `ui/styles.css` ; système visuel dans `DESIGN.md` |
 | ajouter un point d'extension aux plugins | `src/plugins/manifest.ts`, contrat `Extensions` de `src/contracts.ts`, puis l'étape concernée ; documenter dans `agent-skill/sprintsaver/SKILL.md` |
 
 ## Qualité

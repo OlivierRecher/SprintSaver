@@ -1,0 +1,1116 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-15T09:15:55.117Z",
+  "title": "Design System: SprintSaver · suivi",
+  "extensions": {
+    "colorMeta": {
+      "action": {
+        "role": "primary",
+        "displayName": "Orange bouée",
+        "canonical": "oklch(68.2% 0.211 37.7)",
+        "cssVar": "--action",
+        "theme": "light",
+        "tonalRamp": [
+          "#1c0300",
+          "#461000",
+          "#762000",
+          "#a83303",
+          "#df4603",
+          "#ff764c",
+          "#ffb49e",
+          "#fee9e3"
+        ]
+      },
+      "action-hover": {
+        "role": "primary",
+        "displayName": "Orange bouée, survol",
+        "canonical": "oklch(70.7% 0.190 39.3)",
+        "cssVar": "--action-hover",
+        "theme": "light",
+        "tonalRamp": [
+          "#1b0300",
+          "#451100",
+          "#742300",
+          "#a63601",
+          "#db4c08",
+          "#ff7647",
+          "#feb59c",
+          "#fee9e3"
+        ]
+      },
+      "action-press": {
+        "role": "primary",
+        "displayName": "Orange bouée, appui",
+        "canonical": "oklch(63.5% 0.206 36.8)",
+        "cssVar": "--action-press",
+        "theme": "light",
+        "tonalRamp": [
+          "#1c0200",
+          "#460f00",
+          "#761f01",
+          "#aa3103",
+          "#e14200",
+          "#ff764f",
+          "#ffb49f",
+          "#fee9e3"
+        ]
+      },
+      "action-ink": {
+        "role": "primary",
+        "displayName": "Brun de bouée (texte sur orange)",
+        "canonical": "oklch(23.3% 0.013 51.5)",
+        "cssVar": "--action-ink",
+        "theme": "light",
+        "tonalRamp": [
+          "#100a06",
+          "#2b231f",
+          "#48403c",
+          "#685f5a",
+          "#89807b",
+          "#aca39e",
+          "#d1c7c1",
+          "#f6ece7"
+        ]
+      },
+      "action-tint": {
+        "role": "primary",
+        "displayName": "Voile orange (survol d'un bouton)",
+        "canonical": "oklch(96.7% 0.018 48.5)",
+        "cssVar": "--action-tint",
+        "theme": "light",
+        "tonalRamp": [
+          "#110905",
+          "#2d231e",
+          "#4a3f3a",
+          "#6a5e59",
+          "#8c7f79",
+          "#afa29b",
+          "#d3c6bf",
+          "#f9ebe4"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "Sable clair (fond de page)",
+        "canonical": "oklch(95.5% 0.014 74.4)",
+        "cssVar": "--bg",
+        "theme": "light",
+        "tonalRamp": [
+          "#0f0a05",
+          "#29241e",
+          "#47413a",
+          "#666059",
+          "#878179",
+          "#aaa49c",
+          "#cfc8bf",
+          "#f4ede4"
+        ]
+      },
+      "bg-2": {
+        "role": "neutral",
+        "displayName": "Sable foncé (pastilles neutres)",
+        "canonical": "oklch(92.4% 0.022 74.1)",
+        "cssVar": "--bg-2",
+        "theme": "light",
+        "tonalRamp": [
+          "#110a03",
+          "#2c2419",
+          "#494035",
+          "#696054",
+          "#8b8174",
+          "#aea396",
+          "#d2c7ba",
+          "#f8eddf"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Carte",
+        "canonical": "oklch(100.0% 0.000 0)",
+        "cssVar": "--surface",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "surface-2": {
+        "role": "neutral",
+        "displayName": "Carte, survol neutre",
+        "canonical": "oklch(97.8% 0.008 73.7)",
+        "cssVar": "--surface-2",
+        "theme": "light",
+        "tonalRamp": [
+          "#0d0b08",
+          "#272521",
+          "#45413d",
+          "#64615c",
+          "#85827d",
+          "#a8a4a0",
+          "#ccc8c4",
+          "#f2eee9"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Filet intérieur",
+        "canonical": "oklch(93.0% 0.019 72.6)",
+        "cssVar": "--line",
+        "theme": "light",
+        "tonalRamp": [
+          "#100a04",
+          "#2b241b",
+          "#494137",
+          "#686055",
+          "#8a8176",
+          "#ada398",
+          "#d1c7bc",
+          "#f7ede1"
+        ]
+      },
+      "line-2": {
+        "role": "neutral",
+        "displayName": "Contour",
+        "canonical": "oklch(87.1% 0.031 73.9)",
+        "cssVar": "--line-2",
+        "theme": "light",
+        "tonalRamp": [
+          "#130900",
+          "#2e2314",
+          "#4c4030",
+          "#6c5f4e",
+          "#8e806e",
+          "#b1a390",
+          "#d5c7b4",
+          "#fbecd9"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Brun encre (texte)",
+        "canonical": "oklch(26.6% 0.012 55.8)",
+        "cssVar": "--ink",
+        "theme": "light",
+        "tonalRamp": [
+          "#0f0a07",
+          "#2a2420",
+          "#47403c",
+          "#67605b",
+          "#88817c",
+          "#aba39e",
+          "#cfc7c2",
+          "#f5ede7"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Brun secondaire",
+        "canonical": "oklch(47.5% 0.035 61.9)",
+        "cssVar": "--ink-2",
+        "theme": "light",
+        "tonalRamp": [
+          "#150700",
+          "#312113",
+          "#503e2f",
+          "#705d4d",
+          "#927e6d",
+          "#b6a18f",
+          "#dbc5b2",
+          "#ffeada"
+        ]
+      },
+      "ok": {
+        "role": "semantic",
+        "displayName": "Vert réussite (icônes)",
+        "canonical": "oklch(51.9% 0.107 153.7)",
+        "cssVar": "--ok",
+        "theme": "light",
+        "tonalRamp": [
+          "#001004",
+          "#002e15",
+          "#025029",
+          "#237244",
+          "#499564",
+          "#6cb986",
+          "#91dea9",
+          "#c6ffd6"
+        ]
+      },
+      "blocked-bg": {
+        "role": "semantic",
+        "displayName": "Teinte bloqué",
+        "canonical": "oklch(92.2% 0.028 46.1)",
+        "cssVar": "--blocked-bg",
+        "theme": "light",
+        "tonalRamp": [
+          "#150703",
+          "#31211a",
+          "#4f3e36",
+          "#6f5d54",
+          "#917e75",
+          "#b5a097",
+          "#d9c4ba",
+          "#feeae0"
+        ]
+      },
+      "plan-bg": {
+        "role": "semantic",
+        "displayName": "Teinte plan à valider",
+        "canonical": "oklch(92.4% 0.029 93.8)",
+        "cssVar": "--plan-bg",
+        "theme": "light",
+        "tonalRamp": [
+          "#0f0b01",
+          "#2a2515",
+          "#474231",
+          "#66614f",
+          "#88826f",
+          "#aba591",
+          "#cfc9b5",
+          "#f5efd9"
+        ]
+      },
+      "paused-bg": {
+        "role": "semantic",
+        "displayName": "Teinte en pause",
+        "canonical": "oklch(92.2% 0.013 71.3)",
+        "cssVar": "--paused-bg",
+        "theme": "light",
+        "tonalRamp": [
+          "#0f0a06",
+          "#29241e",
+          "#47413a",
+          "#666059",
+          "#87817a",
+          "#aaa49c",
+          "#cfc8c0",
+          "#f4ede5"
+        ]
+      },
+      "notice-bg": {
+        "role": "semantic",
+        "displayName": "Teinte bandeau",
+        "canonical": "oklch(93.5% 0.044 85.2)",
+        "cssVar": "--notice-bg",
+        "theme": "light",
+        "tonalRamp": [
+          "#110a00",
+          "#2f2309",
+          "#4d4026",
+          "#6d6044",
+          "#8e8164",
+          "#b2a386",
+          "#d6c8a9",
+          "#fcedce"
+        ]
+      },
+      "current-bg": {
+        "role": "semantic",
+        "displayName": "Inversion (étape en cours, toast)",
+        "canonical": "oklch(26.6% 0.012 55.8)",
+        "cssVar": "--current-bg",
+        "theme": "light",
+        "tonalRamp": [
+          "#0f0a07",
+          "#2a2420",
+          "#47403c",
+          "#67605b",
+          "#88817c",
+          "#aba39e",
+          "#cfc7c2",
+          "#f5ede7"
+        ]
+      },
+      "current-ink": {
+        "role": "semantic",
+        "displayName": "Texte inversé",
+        "canonical": "oklch(100.0% 0.000 0)",
+        "cssVar": "--current-ink",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "danger": {
+        "role": "semantic",
+        "displayName": "Rouge risque",
+        "canonical": "oklch(50.1% 0.178 28.7)",
+        "cssVar": "--danger",
+        "theme": "light",
+        "tonalRamp": [
+          "#1f0000",
+          "#4d0001",
+          "#810103",
+          "#b0221b",
+          "#d84c3f",
+          "#ff7464",
+          "#ffb3a8",
+          "#ffe9e5"
+        ]
+      },
+      "danger-tint": {
+        "role": "semantic",
+        "displayName": "Voile rouge (survol risqué)",
+        "canonical": "oklch(95.6% 0.019 21.6)",
+        "cssVar": "--danger-tint",
+        "theme": "light",
+        "tonalRamp": [
+          "#120808",
+          "#2e2221",
+          "#4c3e3e",
+          "#6c5d5c",
+          "#8d7e7d",
+          "#b1a1a0",
+          "#d5c5c4",
+          "#fbeae9"
+        ]
+      },
+      "danger-fill": {
+        "role": "semantic",
+        "displayName": "Rouge risque plein (confirmation)",
+        "canonical": "oklch(50.1% 0.178 28.7)",
+        "cssVar": "--danger-fill",
+        "theme": "light",
+        "tonalRamp": [
+          "#1f0000",
+          "#4d0001",
+          "#810103",
+          "#b0221b",
+          "#d84c3f",
+          "#ff7464",
+          "#ffb3a8",
+          "#ffe9e5"
+        ]
+      },
+      "danger-fill-ink": {
+        "role": "semantic",
+        "displayName": "Texte sur rouge plein",
+        "canonical": "oklch(100.0% 0.000 0)",
+        "cssVar": "--danger-fill-ink",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "action-dark": {
+        "role": "primary",
+        "displayName": "Orange bouée, thème sombre",
+        "canonical": "oklch(70.3% 0.194 39.3)",
+        "cssVar": "--action",
+        "theme": "dark",
+        "tonalRamp": [
+          "#1b0300",
+          "#451100",
+          "#742301",
+          "#a63602",
+          "#dc4b04",
+          "#ff7647",
+          "#ffb59c",
+          "#ffe9e2"
+        ]
+      },
+      "action-hover-dark": {
+        "role": "primary",
+        "displayName": "Orange bouée, survol, thème sombre",
+        "canonical": "oklch(73.2% 0.171 40.3)",
+        "cssVar": "--action-hover",
+        "theme": "dark",
+        "tonalRamp": [
+          "#1b0300",
+          "#441200",
+          "#722502",
+          "#a53802",
+          "#d35522",
+          "#fb7a4a",
+          "#feb59b",
+          "#fee9e2"
+        ]
+      },
+      "action-press-dark": {
+        "role": "primary",
+        "displayName": "Orange bouée, appui, thème sombre",
+        "canonical": "oklch(65.9% 0.196 38.6)",
+        "cssVar": "--action-press",
+        "theme": "dark",
+        "tonalRamp": [
+          "#1b0300",
+          "#451000",
+          "#742201",
+          "#a73503",
+          "#dd4801",
+          "#ff7649",
+          "#ffb49c",
+          "#ffe9e2"
+        ]
+      },
+      "action-ink-dark": {
+        "role": "primary",
+        "displayName": "Brun de bouée (texte sur orange), thème sombre",
+        "canonical": "oklch(20.3% 0.014 51.4)",
+        "cssVar": "--action-ink",
+        "theme": "dark",
+        "tonalRamp": [
+          "#100a06",
+          "#2b231f",
+          "#48403b",
+          "#685f5a",
+          "#8a807b",
+          "#ada39d",
+          "#d1c7c1",
+          "#f7ece6"
+        ]
+      },
+      "action-tint-dark": {
+        "role": "primary",
+        "displayName": "Voile orange (survol d'un bouton), thème sombre",
+        "canonical": "oklch(28.5% 0.038 45.2)",
+        "cssVar": "--action-tint",
+        "theme": "dark",
+        "tonalRamp": [
+          "#180601",
+          "#351f15",
+          "#533c31",
+          "#745b4f",
+          "#977c70",
+          "#ba9e92",
+          "#dfc2b5",
+          "#ffeae0"
+        ]
+      },
+      "bg-dark": {
+        "role": "neutral",
+        "displayName": "Brun nuit (fond de page), thème sombre",
+        "canonical": "oklch(20.4% 0.009 59.1)",
+        "cssVar": "--bg",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0e0a08",
+          "#282421",
+          "#46413d",
+          "#65605c",
+          "#86817d",
+          "#a9a4a0",
+          "#cec8c4",
+          "#f3ede9"
+        ]
+      },
+      "bg-2-dark": {
+        "role": "neutral",
+        "displayName": "Brun moyen (pastilles neutres), thème sombre",
+        "canonical": "oklch(32.0% 0.019 63.7)",
+        "cssVar": "--bg-2",
+        "theme": "dark",
+        "tonalRamp": [
+          "#110904",
+          "#2c231c",
+          "#494038",
+          "#695f56",
+          "#8b8077",
+          "#aea399",
+          "#d2c7bd",
+          "#f8ece2"
+        ]
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Carte brune, thème sombre",
+        "canonical": "oklch(23.5% 0.011 60.9)",
+        "cssVar": "--surface",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0f0a07",
+          "#292420",
+          "#46413c",
+          "#66605b",
+          "#87817c",
+          "#aaa49e",
+          "#cfc8c2",
+          "#f4ede7"
+        ]
+      },
+      "surface-2-dark": {
+        "role": "neutral",
+        "displayName": "Carte, survol neutre, thème sombre",
+        "canonical": "oklch(26.1% 0.013 62.0)",
+        "cssVar": "--surface-2",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0f0a06",
+          "#2a241f",
+          "#47413b",
+          "#67605a",
+          "#88817b",
+          "#aba39d",
+          "#d0c7c1",
+          "#f5ede6"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Filet intérieur, thème sombre",
+        "canonical": "oklch(29.2% 0.017 63.3)",
+        "cssVar": "--line",
+        "theme": "dark",
+        "tonalRamp": [
+          "#100a05",
+          "#2b231d",
+          "#494039",
+          "#685f57",
+          "#8a8078",
+          "#ada39a",
+          "#d1c7be",
+          "#f7ece3"
+        ]
+      },
+      "line-2-dark": {
+        "role": "neutral",
+        "displayName": "Contour, thème sombre",
+        "canonical": "oklch(36.1% 0.023 64.3)",
+        "cssVar": "--line-2",
+        "theme": "dark",
+        "tonalRamp": [
+          "#120903",
+          "#2d2319",
+          "#4b4036",
+          "#6b5f54",
+          "#8c8075",
+          "#b0a297",
+          "#d4c6ba",
+          "#faecdf"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Crème (texte), thème sombre",
+        "canonical": "oklch(94.7% 0.015 70.9)",
+        "cssVar": "--ink",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0f0a05",
+          "#2a241d",
+          "#47413a",
+          "#676058",
+          "#888179",
+          "#aba49b",
+          "#cfc8bf",
+          "#f5ede4"
+        ]
+      },
+      "ink-2-dark": {
+        "role": "neutral",
+        "displayName": "Crème secondaire, thème sombre",
+        "canonical": "oklch(74.5% 0.034 68.8)",
+        "cssVar": "--ink-2",
+        "theme": "dark",
+        "tonalRamp": [
+          "#140800",
+          "#302212",
+          "#4e3f2e",
+          "#6e5e4d",
+          "#907f6d",
+          "#b4a28f",
+          "#d8c6b2",
+          "#feebd7"
+        ]
+      },
+      "ok-dark": {
+        "role": "semantic",
+        "displayName": "Vert réussite (icônes), thème sombre",
+        "canonical": "oklch(74.6% 0.123 156.8)",
+        "cssVar": "--ok",
+        "theme": "dark",
+        "tonalRamp": [
+          "#001005",
+          "#002e18",
+          "#034f2e",
+          "#037445",
+          "#339864",
+          "#5bbc85",
+          "#80e1a9",
+          "#c5ffda"
+        ]
+      },
+      "blocked-bg-dark": {
+        "role": "semantic",
+        "displayName": "Teinte bloqué, thème sombre",
+        "canonical": "oklch(31.8% 0.055 38.7)",
+        "cssVar": "--blocked-bg",
+        "theme": "dark",
+        "tonalRamp": [
+          "#1b0300",
+          "#3b1b10",
+          "#5b382c",
+          "#7d574a",
+          "#a0776a",
+          "#c49a8c",
+          "#eabeaf",
+          "#fee9e3"
+        ]
+      },
+      "plan-bg-dark": {
+        "role": "semantic",
+        "displayName": "Teinte plan à valider, thème sombre",
+        "canonical": "oklch(33.2% 0.033 95.8)",
+        "cssVar": "--plan-bg",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0f0b00",
+          "#2a2512",
+          "#47422e",
+          "#67614c",
+          "#88836c",
+          "#aba58e",
+          "#cfcab1",
+          "#f5efd6"
+        ]
+      },
+      "paused-bg-dark": {
+        "role": "semantic",
+        "displayName": "Teinte en pause, thème sombre",
+        "canonical": "oklch(30.6% 0.016 67.2)",
+        "cssVar": "--paused-bg",
+        "theme": "dark",
+        "tonalRamp": [
+          "#100a05",
+          "#2a241d",
+          "#484139",
+          "#686058",
+          "#898178",
+          "#aca39b",
+          "#d0c7be",
+          "#f6ede4"
+        ]
+      },
+      "notice-bg-dark": {
+        "role": "semantic",
+        "displayName": "Teinte bandeau, thème sombre",
+        "canonical": "oklch(32.3% 0.040 84.7)",
+        "cssVar": "--notice-bg",
+        "theme": "dark",
+        "tonalRamp": [
+          "#110a00",
+          "#2e230c",
+          "#4c4029",
+          "#6c6047",
+          "#8d8167",
+          "#b1a489",
+          "#d5c8ac",
+          "#fbedd1"
+        ]
+      },
+      "current-bg-dark": {
+        "role": "semantic",
+        "displayName": "Inversion crème, thème sombre",
+        "canonical": "oklch(94.7% 0.015 70.9)",
+        "cssVar": "--current-bg",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0f0a05",
+          "#2a241d",
+          "#47413a",
+          "#676058",
+          "#888179",
+          "#aba49b",
+          "#cfc8bf",
+          "#f5ede4"
+        ]
+      },
+      "current-ink-dark": {
+        "role": "semantic",
+        "displayName": "Texte inversé, thème sombre",
+        "canonical": "oklch(20.4% 0.009 59.1)",
+        "cssVar": "--current-ink",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0e0a08",
+          "#282421",
+          "#46413d",
+          "#65605c",
+          "#86817d",
+          "#a9a4a0",
+          "#cec8c4",
+          "#f3ede9"
+        ]
+      },
+      "danger-dark": {
+        "role": "semantic",
+        "displayName": "Rouge rosé risque, thème sombre",
+        "canonical": "oklch(77.6% 0.137 6.5)",
+        "cssVar": "--danger",
+        "theme": "dark",
+        "tonalRamp": [
+          "#1e0007",
+          "#4a011d",
+          "#781136",
+          "#9e3854",
+          "#c45b75",
+          "#ec7e97",
+          "#feb0bf",
+          "#ffe8ec"
+        ]
+      },
+      "danger-tint-dark": {
+        "role": "semantic",
+        "displayName": "Voile rouge (survol risqué), thème sombre",
+        "canonical": "oklch(27.7% 0.053 1.8)",
+        "cssVar": "--danger-tint",
+        "theme": "dark",
+        "tonalRamp": [
+          "#1b0109",
+          "#3a1923",
+          "#5a3640",
+          "#7b555f",
+          "#9e7580",
+          "#c398a2",
+          "#e8bbc6",
+          "#fee8ed"
+        ]
+      },
+      "danger-fill-dark": {
+        "role": "semantic",
+        "displayName": "Rouge risque plein (confirmation), thème sombre",
+        "canonical": "oklch(66.9% 0.171 10.4)",
+        "cssVar": "--danger-fill",
+        "theme": "dark",
+        "tonalRamp": [
+          "#1e0006",
+          "#4b0119",
+          "#7e012f",
+          "#ab244a",
+          "#d34c6a",
+          "#fc718c",
+          "#ffb0bb",
+          "#ffe8ea"
+        ]
+      },
+      "danger-fill-ink-dark": {
+        "role": "semantic",
+        "displayName": "Texte sur rouge plein, thème sombre",
+        "canonical": "oklch(20.4% 0.009 59.1)",
+        "cssVar": "--danger-fill-ink",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0e0a08",
+          "#282421",
+          "#46413d",
+          "#65605c",
+          "#86817d",
+          "#a9a4a0",
+          "#cec8c4",
+          "#f3ede9"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Titre du ticket en cours et de la page d'un ticket (22 px sous 720 px)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Titres de section : En cours, Action requise, Backlog, Livrés."
+      },
+      "stat": {
+        "displayName": "Stat",
+        "purpose": "Chiffres clés : temps actif, coût des sessions, critères testables (20 px en carte étroite)."
+      },
+      "brand": {
+        "displayName": "Brand",
+        "purpose": "« SprintSaver » dans la barre du haut."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Titre d'une carte Action requise."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "Phrase d'état du ticket (« Boucle tests / correctifs · itération 2 sur 5 »)."
+      },
+      "title-row": {
+        "displayName": "Title row",
+        "purpose": "Titre d'une ligne de backlog ou de livrés."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Texte courant, raisons, effets ; chiffres tabulaires sur toute la page."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Libellé des boutons (700 sur le bouton d'action)."
+      },
+      "step": {
+        "displayName": "Step",
+        "purpose": "Libellé d'une gélule de la frise des étapes."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Mot d'une pastille d'état."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Méta, sous-titres de section, notes d'étape (13 px sur 19 px), rappels, en --ink-2."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Branches, commandes /saver, chemins de fichiers, détail des actions de session."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow",
+        "value": "0 1px 2px rgb(84 56 30 / 0.05), 0 14px 36px -12px rgb(84 56 30 / 0.16)",
+        "purpose": "Ombre ambiante brune des cartes (thème clair)."
+      },
+      {
+        "name": "shadow-dark",
+        "value": "inset 0 0 0 1px #3a3129, 0 1px 2px rgb(0 0 0 / 0.3), 0 14px 36px -12px rgb(0 0 0 / 0.55)",
+        "purpose": "Cartes en thème sombre : anneau intérieur (--card-ring) et ombre noire."
+      },
+      {
+        "name": "shadow-pop",
+        "value": "0 24px 60px -18px rgb(84 56 30 / 0.35)",
+        "purpose": "Dialogue et toast (sombre : rgb(0 0 0 / 0.7))."
+      },
+      {
+        "name": "action-shadow",
+        "value": "0 8px 18px -8px rgb(236 75 18 / 0.55)",
+        "purpose": "Lueur orange sous le bouton d'action plein (sombre : 0 6px 16px -6px rgb(0 0 0 / 0.6))."
+      },
+      {
+        "name": "backdrop",
+        "value": "rgb(42 36 32 / 0.38)",
+        "purpose": "Voile derrière le dialogue."
+      }
+    ],
+    "motion": [
+      {
+        "name": "press",
+        "value": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "purpose": "Appui des boutons : échelle 0,96 (0,94 bouton d'icône) en 160 ms ; couleurs en 150 ms."
+      },
+      {
+        "name": "enter",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Entrées : dialogue 220 ms (10 px, échelle 0,98), toast 260 ms (12 px), nouvelle ligne du journal 320 ms (6 px)."
+      },
+      {
+        "name": "pulse-watch",
+        "value": "2.4s ease-in-out infinite",
+        "purpose": "Point vert de watch actif."
+      },
+      {
+        "name": "sweep",
+        "value": "2.4s linear infinite",
+        "purpose": "Rotation de l'icône de l'étape en cours, tant que le ticket tourne."
+      },
+      {
+        "name": "pulse-pending",
+        "value": "1.6s ease-in-out infinite",
+        "purpose": "Commande postée, en attente de lecture par watch."
+      },
+      {
+        "name": "refresh",
+        "value": "3000ms",
+        "purpose": "Remplacement du contenu de la vue d'ensemble (ETag), suspendu si onglet caché, dialogue ouvert ou sélection ; temps relatifs mis à jour chaque seconde."
+      },
+      {
+        "name": "toast-duration",
+        "value": "6000ms",
+        "purpose": "Durée d'affichage du toast de confirmation."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "1ms",
+        "purpose": "prefers-reduced-motion : animations et transitions à 1 ms, une itération."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "viewport-wide",
+        "value": "1400px",
+        "purpose": "Colonne droite 548 → 460 px, écart 32 → 24 px."
+      },
+      {
+        "name": "viewport-single",
+        "value": "1080px",
+        "purpose": "Une colonne ; ordre Action requise, En cours, Backlog, Livrés."
+      },
+      {
+        "name": "viewport-narrow",
+        "value": "720px",
+        "purpose": "Marges 16 px, barre sur deux lignes, boutons 42 px, actions du backlog sous le titre."
+      },
+      {
+        "name": "card-steps-3",
+        "value": "760px",
+        "purpose": "Container query (carte) : frise sur 3 colonnes."
+      },
+      {
+        "name": "card-session",
+        "value": "640px",
+        "purpose": "Container query (carte) : journal pleine largeur, chiffres dessous."
+      },
+      {
+        "name": "card-steps-2",
+        "value": "420px",
+        "purpose": "Container query (carte) : frise sur 2 colonnes."
+      },
+      {
+        "name": "delivered-compact",
+        "value": "700px",
+        "purpose": "Container query (Livrés) : coût masqué, preuve sur une deuxième ligne."
+      },
+      {
+        "name": "delivered-min",
+        "value": "460px",
+        "purpose": "Container query (Livrés) : durée masquée."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Bouton d'action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Seul usage plein de l'orange : l'action attendue d'une carte Action requise et l'envoi du dialogue. Texte brun, jamais blanc.",
+      "html": "<button type=\"button\" class=\"ds-btn ds-btn-primary\">Valider le plan</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 12px; border: 1.5px solid var(--line-2, #e1d2bf); background: var(--surface, #ffffff); color: var(--ink, #2a2420); font: 600 15px/1 var(--sans, Figtree, ui-rounded, system-ui, -apple-system, 'Segoe UI', sans-serif); white-space: nowrap; cursor: pointer; transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 150ms, box-shadow 150ms; } .ds-btn-primary { border-color: var(--action, #ff5a1f); background: var(--action, #ff5a1f); color: var(--action-ink, #231c18); font-weight: 700; box-shadow: var(--action-shadow, 0 8px 18px -8px rgb(236 75 18 / 0.55)); } .ds-btn-primary:hover { background: var(--action-hover, #ff6d38); } .ds-btn-primary:active { background: var(--action-press, #ec4b12); transform: scale(0.96); } .ds-btn-primary:focus-visible { outline: 3px solid var(--ink, #2a2420); outline-offset: 2px; }"
+    },
+    {
+      "name": "Bouton neutre",
+      "kind": "button",
+      "refersTo": "button-neutral",
+      "description": "Bouton qui agit hors d'Action requise : neutre au repos, contour orange et voile orange au survol et au focus. Dans une carte Action requise, contour orange au repos.",
+      "html": "<div class=\"ds-row\"><button type=\"button\" class=\"ds-btn ds-btn-neutral\">Pause après l'étape</button><button type=\"button\" class=\"ds-btn ds-btn-neutral ds-in-attn\">Relancer depuis…</button><button type=\"button\" class=\"ds-btn ds-btn-neutral ds-btn-sm\">Prioriser</button></div>",
+      "css": ".ds-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 12px; border: 1.5px solid var(--line-2, #e1d2bf); background: var(--surface, #ffffff); color: var(--ink, #2a2420); font: 600 15px/1 var(--sans, Figtree, ui-rounded, system-ui, -apple-system, 'Segoe UI', sans-serif); white-space: nowrap; cursor: pointer; transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 150ms, box-shadow 150ms; } .ds-btn-neutral:hover, .ds-btn-neutral:focus-visible { border-color: var(--action, #ff5a1f); background: var(--action-tint, #fff1ea); } .ds-btn-neutral:focus-visible { outline: 3px solid var(--ink, #2a2420); outline-offset: 2px; } .ds-btn-neutral:active { transform: scale(0.96); } .ds-in-attn { border-color: var(--action, #ff5a1f); } .ds-btn-sm { height: 36px; padding: 0 13px; border-radius: 10px; font-size: 14px; }"
+    },
+    {
+      "name": "Bouton risqué",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Actions qui interrompent ou contournent une étape (Arrêter maintenant, Livrer sans code review) ; confirmées dans le dialogue par un bouton rouge plein.",
+      "html": "<div class=\"ds-row\"><button type=\"button\" class=\"ds-btn ds-btn-danger\">Livrer sans code review</button><button type=\"button\" class=\"ds-btn ds-btn-danger-fill\">Arrêter maintenant</button></div>",
+      "css": ".ds-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 12px; border: 1.5px solid var(--line-2, #e1d2bf); background: var(--surface, #ffffff); color: var(--ink, #2a2420); font: 600 15px/1 var(--sans, Figtree, ui-rounded, system-ui, -apple-system, 'Segoe UI', sans-serif); white-space: nowrap; cursor: pointer; transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 150ms, box-shadow 150ms; } .ds-btn-danger { border-color: color-mix(in srgb, var(--danger, #b3261e) 55%, transparent); color: var(--danger, #b3261e); } .ds-btn-danger:hover, .ds-btn-danger:focus-visible { border-color: var(--danger, #b3261e); background: var(--danger-tint, #fdeceb); } .ds-btn-danger-fill, .ds-btn-danger-fill:hover { border-color: var(--danger-fill, #b3261e); background: var(--danger-fill, #b3261e); color: var(--danger-fill-ink, #ffffff); font-weight: 700; } .ds-btn:focus-visible { outline: 3px solid var(--ink, #2a2420); outline-offset: 2px; } .ds-btn:active { transform: scale(0.96); }"
+    },
+    {
+      "name": "Pastilles d'état",
+      "kind": "chip",
+      "refersTo": "pill",
+      "description": "Un état = une teinte sourde, une icône et un mot. Le type de ticket est une pastille en contour.",
+      "html": "<div class=\"ds-row\"><span class=\"ds-pill ds-pill-blocked\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8.5 3.5h7l5 5v7l-5 5h-7l-5-5v-7z\"/><path d=\"M8.5 12h7\"/></svg>Bloqué en code review</span><span class=\"ds-pill ds-pill-plan\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 3.5h7l4 4v13H7z\"/><path d=\"M14 3.5v4h4\"/><path d=\"m9.5 14 2 2 3.5-4\"/></svg>Plan à valider</span><span class=\"ds-pill ds-pill-paused\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M10 9v6M14 9v6\"/></svg>En pause</span><span class=\"ds-pill ds-pill-type\">feature</span></div>",
+      "css": ".ds-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .ds-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px 0 10px; border-radius: 999px; background: var(--bg-2, #efe4d6); color: var(--ink, #2a2420); font: 700 13.5px/1 var(--sans, Figtree, ui-rounded, system-ui, -apple-system, 'Segoe UI', sans-serif); white-space: nowrap; } .ds-i { width: 16px; height: 16px; flex: none; } .ds-pill-blocked { background: var(--blocked-bg, #f6e0d6); } .ds-pill-plan { background: var(--plan-bg, #ece6d1); } .ds-pill-paused { background: var(--paused-bg, #ebe4dc); } .ds-pill-type { height: 24px; padding: 0 10px; background: none; border: 1px solid var(--line-2, #e1d2bf); color: var(--ink-2, #6b5848); font-weight: 600; font-size: 13px; }"
+    },
+    {
+      "name": "Frise des étapes",
+      "kind": "custom",
+      "refersTo": "step-current",
+      "description": "Six étapes en gélules reliées par un trait de 2 px ; à venir en pointillé, faites en sable, en cours inversée, bloquée teintée. Une note sous chaque gélule.",
+      "html": "<ol class=\"ds-steps\"><li class=\"ds-done\"><span class=\"ds-st\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m5 12.5 4.5 4.5L19 7.5\"/></svg>Analyse</span><p><b>1 min 52</b>5 critères</p></li><li class=\"ds-done\"><span class=\"ds-st\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m5 12.5 4.5 4.5L19 7.5\"/></svg>Tests</span><p><b>3 min 14</b>4 tests écrits</p></li><li class=\"ds-current\"><span class=\"ds-st\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 4a8 8 0 0 1 0 16z\" fill=\"currentColor\"/></svg>Développement</span><p><b>9 min 58</b>correctifs 2/5</p></li><li class=\"ds-todo\"><span class=\"ds-st\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"7.5\"/></svg>Code review</span><p><b class=\"ds-soft\">à venir</b>review 0/3</p></li><li class=\"ds-todo\"><span class=\"ds-st\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"7.5\"/></svg>CI</span><p><b class=\"ds-soft\">à venir</b>CI 0/3</p></li><li class=\"ds-todo\"><span class=\"ds-st\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"7.5\"/></svg>Livraison</span><p><b class=\"ds-soft\">à venir</b>MR à ouvrir</p></li></ol>",
+      "css": ".ds-steps { --gap: 10px; display: grid; grid-template-columns: repeat(6, auto); gap: 6px var(--gap); margin: 0; padding: 0; list-style: none; font-family: var(--sans, Figtree, ui-rounded, system-ui, -apple-system, 'Segoe UI', sans-serif); } .ds-steps li { position: relative; min-width: 0; } .ds-steps li:not(:last-child)::after { content: \"\"; position: absolute; top: 19px; right: calc(-1 * var(--gap)); width: var(--gap); height: 2px; background: var(--line-2, #e1d2bf); } .ds-steps li.ds-done::after { background: var(--ink-2, #6b5848); } .ds-st { display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 9px 12px; border-radius: 999px; border: 1.5px dashed var(--line-2, #e1d2bf); color: var(--ink-2, #6b5848); font-size: 14.5px; font-weight: 700; white-space: nowrap; } .ds-i { width: 18px; height: 18px; flex: none; } .ds-done .ds-st { background: var(--bg-2, #efe4d6); border: 1.5px solid var(--bg-2, #efe4d6); color: var(--ink, #2a2420); } .ds-current .ds-st { background: var(--current-bg, #2a2420); border: 1.5px solid var(--current-bg, #2a2420); color: var(--current-ink, #ffffff); } .ds-current .ds-i { animation: ds-sweep 2.4s linear infinite; } @keyframes ds-sweep { to { transform: rotate(360deg); } } .ds-steps p { contain: inline-size; margin: 0; padding: 8px 0 0 10px; font-size: 13px; line-height: 19px; color: var(--ink-2, #6b5848); } .ds-steps p b { display: block; color: var(--ink, #2a2420); font-weight: 700; } .ds-steps p b.ds-soft { color: var(--ink-2, #6b5848); font-weight: 600; } @media (prefers-reduced-motion: reduce) { .ds-current .ds-i { animation: none; } }"
+    },
+    {
+      "name": "Carte Action requise",
+      "kind": "card",
+      "refersTo": "card-attention",
+      "description": "Ce qui attend l'utilisateur : pastille d'état, référence, titre, raison, puis les boutons ; seule zone où l'orange est plein ou en contour au repos.",
+      "html": "<article class=\"ds-card ds-attn\"><p class=\"ds-head\"><span class=\"ds-pill\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8.5 3.5h7l5 5v7l-5 5h-7l-5-5v-7z\"/><path d=\"M8.5 12h7\"/></svg>Bloqué en code review</span><span class=\"ds-ref\">facturation#87</span></p><h3 class=\"ds-title\">Export comptable au format FEC</h3><p class=\"ds-reason\">Plafond de review atteint (3/3) : 1 finding bloquant restant.</p><p class=\"ds-meta\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"6.5\" cy=\"6\" r=\"2\"/><circle cx=\"6.5\" cy=\"18\" r=\"2\"/><circle cx=\"17.5\" cy=\"18\" r=\"2\"/><path d=\"M6.5 8v8M17.5 16V10a3 3 0 0 0-3-3h-3.5\"/><path d=\"m13 5-2 2 2 2\"/></svg><a href=\"#\">MR !98</a><span>en draft</span></p><div class=\"ds-btns\"><button type=\"button\" class=\"ds-btn ds-primary\">Relancer</button><button type=\"button\" class=\"ds-btn\">Relancer depuis…</button><button type=\"button\" class=\"ds-btn ds-danger\">Livrer sans code review</button></div></article>",
+      "css": ".ds-card { background: var(--surface, #ffffff); color: var(--ink, #2a2420); border-radius: 20px; box-shadow: var(--card-ring, 0 0 0 0 transparent), var(--shadow, 0 1px 2px rgb(84 56 30 / 0.05), 0 14px 36px -12px rgb(84 56 30 / 0.16)); font: 400 15px/1.5 var(--sans, Figtree, ui-rounded, system-ui, -apple-system, 'Segoe UI', sans-serif); } .ds-attn { display: grid; gap: 4px; padding: 20px 24px 22px; max-width: 548px; } .ds-head { display: flex; align-items: center; gap: 10px; margin: 0; } .ds-pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px 0 10px; border-radius: 999px; background: var(--blocked-bg, #f6e0d6); font-size: 13.5px; font-weight: 700; } .ds-pill .ds-i { width: 16px; height: 16px; } .ds-ref { margin-left: auto; font-size: 14px; font-weight: 700; color: var(--ink-2, #6b5848); } .ds-title { margin: 10px 0 0; font-size: 19px; font-weight: 800; line-height: 1.3; } .ds-reason { margin: 2px 0 0; } .ds-meta { display: flex; align-items: center; gap: 7px; margin: 6px 0 0; font-size: 14px; color: var(--ink-2, #6b5848); } .ds-meta a { color: inherit; font-weight: 600; text-decoration-color: var(--line-2, #e1d2bf); text-decoration-thickness: 1.5px; text-underline-offset: 3px; } .ds-i { width: 18px; height: 18px; flex: none; } .ds-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; } .ds-btn { display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border-radius: 12px; border: 1.5px solid var(--action, #ff5a1f); background: var(--surface, #ffffff); color: var(--ink, #2a2420); font: 600 15px/1 var(--sans, Figtree, ui-rounded, system-ui, -apple-system, 'Segoe UI', sans-serif); cursor: pointer; transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 150ms; } .ds-btn:hover, .ds-btn:focus-visible { background: var(--action-tint, #fff1ea); } .ds-btn:focus-visible { outline: 3px solid var(--ink, #2a2420); outline-offset: 2px; } .ds-btn:active { transform: scale(0.96); } .ds-primary { background: var(--action, #ff5a1f); color: var(--action-ink, #231c18); font-weight: 700; box-shadow: var(--action-shadow, 0 8px 18px -8px rgb(236 75 18 / 0.55)); } .ds-primary:hover { background: var(--action-hover, #ff6d38); } .ds-danger { border-color: color-mix(in srgb, var(--danger, #b3261e) 55%, transparent); color: var(--danger, #b3261e); } .ds-danger:hover, .ds-danger:focus-visible { border-color: var(--danger, #b3261e); background: var(--danger-tint, #fdeceb); }"
+    },
+    {
+      "name": "Champ du dialogue",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Liste « Relancer depuis » et zone de consigne du dialogue de confirmation, avec l'aperçu exact du commentaire posté.",
+      "html": "<div class=\"ds-form\"><div class=\"ds-cmd\"><p>Commentaire posté sur le ticket avec ton compte GitLab :</p><pre>/saver retry review\nArrondir ligne par ligne.</pre></div><p class=\"ds-field\"><label for=\"ds-phase\">Relancer depuis</label><select id=\"ds-phase\"><option>Code review</option><option>Développement</option></select></p><p class=\"ds-field\"><label for=\"ds-text\">Consigne pour les sessions (facultative)</label><textarea id=\"ds-text\" rows=\"3\">Arrondir ligne par ligne.</textarea></p></div>",
+      "css": ".ds-form { display: grid; gap: 16px; max-width: 488px; font: 400 15px/1.5 var(--sans, Figtree, ui-rounded, system-ui, -apple-system, 'Segoe UI', sans-serif); color: var(--ink, #2a2420); } .ds-cmd { padding: 10px 12px; border-radius: 12px; background: var(--bg, #f6efe6); font-size: 13.5px; color: var(--ink-2, #6b5848); } .ds-cmd p { margin: 0; } .ds-cmd pre { margin: 6px 0 0; white-space: pre-wrap; font: 500 13px/1.5 var(--mono, ui-monospace, 'SF Mono', Menlo, Consolas, monospace); color: var(--ink, #2a2420); } .ds-field { display: grid; gap: 6px; margin: 0; } .ds-field label { font-size: 14px; font-weight: 700; } .ds-field select, .ds-field textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1.5px solid var(--line-2, #e1d2bf); border-radius: 12px; background: var(--surface, #ffffff); color: var(--ink, #2a2420); font: 400 15px/1.45 var(--sans, Figtree, ui-rounded, system-ui, -apple-system, 'Segoe UI', sans-serif); } .ds-field select { height: 44px; } .ds-field textarea { min-height: 96px; resize: vertical; } .ds-field select:focus-visible, .ds-field textarea:focus-visible { outline: 3px solid var(--ink, #2a2420); outline-offset: 1px; }"
+    },
+    {
+      "name": "Barre du haut",
+      "kind": "nav",
+      "refersTo": "watch",
+      "description": "Marque, pastille d'état de watch (point vert qui pulse ; « watch arrêté » sur fond de bandeau), projets et bouton de thème.",
+      "html": "<header class=\"ds-bar\"><span class=\"ds-brand\"><span class=\"ds-mark\" aria-hidden=\"true\"></span>SprintSaver</span><p class=\"ds-watch\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><circle cx=\"12\" cy=\"12\" r=\"3.5\" fill=\"currentColor\"/></svg><span><b>watch actif</b> depuis 07:19</span></p><p class=\"ds-watch ds-off\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M10 9v6M14 9v6\"/></svg><span><b>watch arrêté</b></span></p><span class=\"ds-end\"><button type=\"button\" class=\"ds-icon-btn\" aria-label=\"Basculer entre thème clair et sombre\"><svg class=\"ds-i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"7.5\"/><path d=\"M12 4.5v15a7.5 7.5 0 0 0 0-15z\" fill=\"currentColor\"/></svg></button></span></header>",
+      "css": ".ds-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; min-height: 72px; padding: 12px 24px; border-bottom: 1px solid var(--line-2, #e1d2bf); background: var(--bg, #f6efe6); color: var(--ink, #2a2420); font-family: var(--sans, Figtree, ui-rounded, system-ui, -apple-system, 'Segoe UI', sans-serif); } .ds-brand { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; } .ds-mark { width: 34px; height: 34px; border-radius: 11px; background: radial-gradient(circle, transparent 34%, #ff5a1f 35%, #ff5a1f 62%, transparent 63%), #2a2420; } .ds-watch { display: flex; align-items: center; gap: 9px; min-height: 36px; margin: 0; padding: 7px 16px 7px 12px; border-radius: 999px; background: var(--bg-2, #efe4d6); font-size: 14px; white-space: nowrap; } .ds-watch b { font-weight: 700; } .ds-watch .ds-i { color: var(--ok, #2c7a4b); animation: ds-pulse 2.4s ease-in-out infinite; } .ds-off { background: var(--notice-bg, #f7e8c9); } .ds-off .ds-i { color: inherit; animation: none; } @keyframes ds-pulse { 50% { opacity: 0.45; } } .ds-i { width: 18px; height: 18px; flex: none; } .ds-end { margin-left: auto; } .ds-icon-btn { display: grid; place-items: center; width: 38px; height: 38px; border: 1.5px solid var(--line-2, #e1d2bf); border-radius: 12px; background: var(--surface, #ffffff); color: var(--ink, #2a2420); cursor: pointer; transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 150ms; } .ds-icon-btn:hover { background: var(--surface-2, #fbf7f2); } .ds-icon-btn:active { transform: scale(0.94); } .ds-icon-btn:focus-visible { outline: 3px solid var(--ink, #2a2420); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .ds-watch .ds-i { animation: none; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "La bouée sur le sable",
+    "overview": "Le fond est calme, chaud et presque monochrome : sable, brun, crème. Sur ce fond, l'orange de la bouée (l'icône de SprintSaver) n'apparaît que là où l'utilisateur peut saisir quelque chose. D'un coup d'œil, l'orange dit « ceci t'attend » ; tout le reste se lit sans lui. La finition vise GitLab et Linear, en plus chaleureux.\n\nLa densité est celle d'un tableau de bord d'équipe : une colonne large pour le travail en cours, une colonne étroite pour ce qui requiert une action puis le backlog. Les cartes portent l'information, sans bordure, posées sur le fond par une ombre douce teintée de brun. Aucun état ne dépend de la seule couleur : chacun a une icône et un mot.",
+    "keyCharacteristics": [
+      "Fond sable teinté, cartes blanches de rayon 20 px, ombre brune diffuse.",
+      "Une seule couleur vive, l'orange, réservée aux boutons qui agissent.",
+      "Un rouge distinct (bordeaux en clair, rose en sombre) pour les actions risquées.",
+      "États en pastilles teintées neutres, avec icône et mot.",
+      "Frise de six étapes en gélules reliées par un trait.",
+      "Repli par container queries ; ordre « action d'abord » sur écran étroit.",
+      "Figtree partout, mono système pour branches, commandes et fichiers, chiffres tabulaires."
+    ],
+    "rules": [
+      {
+        "name": "La règle de la bouée",
+        "body": "L'orange ne sert qu'aux boutons qui agissent. Plein : l'action attendue d'une carte « Action requise » (Relancer, Valider le plan, Reprendre, Répondre aux questions) et l'envoi du dialogue. En contour : les autres boutons d'une carte « Action requise ». Ailleurs (En cours, Backlog, Livrés), les boutons restent neutres et ne prennent l'orange qu'au survol ou au focus clavier. Hors des boutons, l'orange n'existe que dans l'icône de l'application, le caret de saisie et la sélection de texte (à 28 %).",
+        "section": "colors"
+      },
+      {
+        "name": "La règle du rouge à part",
+        "body": "Le rouge `--danger` ne marque que les actions risquées (Arrêter maintenant, Livrer sans pipeline vert, Livrer sans code review) : contour et texte rouges, puis bouton rouge plein pour confirmer. Un ticket bloqué n'est pas rouge : il prend la teinte sourde `--blocked-bg`.",
+        "section": "colors"
+      },
+      {
+        "name": "La règle de l'état sourd",
+        "body": "Les teintes d'état sont des fonds pâles en clair et profonds en sombre, jamais saturés ; le texte posé dessus reste `--ink`, et une icône et un mot portent le sens.",
+        "section": "colors"
+      },
+      {
+        "name": "La règle des deux voix",
+        "body": "Figtree pour tout ce qui se lit, mono pour ce qui se tape ou se copie (branche, commande, fichier). Pas de troisième famille.",
+        "section": "typography"
+      },
+      {
+        "name": "La règle du seul relief",
+        "body": "Seuls les cartes, le dialogue, le toast et le bouton d'action ont une ombre. Pastilles, lignes de liste et boutons neutres restent à plat.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Réserver l'orange aux boutons qui postent une commande : plein pour l'action attendue d'une carte « Action requise » et pour l'envoi du dialogue, en contour pour les autres boutons de cette carte.",
+      "Laisser neutres au repos les boutons des autres zones ; l'orange n'y vient qu'au survol et au focus clavier.",
+      "Donner à chaque état une pastille teintée, une icône et un mot.",
+      "Marquer en rouge `--danger` les actions qui interrompent ou contournent une étape, et les confirmer par un bouton rouge plein.",
+      "Faire passer toute action par le dialogue, avec l'aperçu exact du commentaire `/saver`.",
+      "Replier un composant selon la largeur de son conteneur (`container-type: inline-size`), pas selon la fenêtre.",
+      "Placer « Action requise » en tête dès qu'il ne reste qu'une colonne.",
+      "Écrire en français avec le vocabulaire d'équipe : En cours, Action requise, Backlog, Livrés, Développement, Code review, Pipeline, MR.",
+      "Déclarer toute nouvelle couleur comme jeton sur `:root`, avec sa valeur dans les deux blocs du thème sombre."
+    ],
+    "donts": [
+      "Ne pas utiliser l'orange pour un état, un titre, un lien de navigation ou un fond décoratif.",
+      "Ne pas écrire en blanc sur l'orange : le texte d'un bouton d'action est `--action-ink`.",
+      "Ne pas colorer un état bloqué avec le rouge `--danger` : il est réservé au risque d'une action.",
+      "Ne pas distinguer deux états par la seule couleur.",
+      "Ne pas ajouter d'attribut `style`, de balise `<style>` ou `<script>` en ligne, ni de police ou de script tiers : la CSP `self` les bloque.",
+      "Ne pas utiliser de police d'icônes ni de caractères en guise d'icônes : les icônes viennent du sprite SVG.",
+      "Ne pas border les cartes en thème clair, ni donner une ombre aux pastilles, aux lignes de liste ou aux boutons neutres."
+    ]
+  }
+}

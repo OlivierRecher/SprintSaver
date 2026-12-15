@@ -3,3 +3,7 @@ dist/
 coverage/
 *.log
 .DS_Store
+# Impeccable : maquettes de décision et captures de revue (régénérables)
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/questions/

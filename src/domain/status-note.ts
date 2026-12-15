@@ -3,13 +3,14 @@ import { TICKET_PHASES, type TicketPhase, type TicketState } from "../contracts.
 import { codeSpan, oneLine } from "./markdown.js";
 import { SIGNATURE } from "./comments.js";
 
-interface Stage {
+export interface Stage {
   label: string;
   /** Phases du moteur couvertes par l'étape (la dernière la termine). */
   phases: TicketPhase[];
 }
 
-const STAGES: Stage[] = [
+/** Étapes visibles d'un ticket, partagées par le commentaire de statut et l'interface de suivi. */
+export const STAGES: Stage[] = [
   { label: "Analyse", phases: ["analysed"] },
   { label: "Tests", phases: ["tests_written"] },
   { label: "Code", phases: ["implemented", "tests_green"] },

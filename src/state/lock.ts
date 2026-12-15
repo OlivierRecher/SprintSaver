@@ -69,6 +69,12 @@ function readLock(path: string): LockInfo | null {
   return raw === null ? null : parseLock(raw);
 }
 
+/** Processus qui tient le verrou (`watch` ou `run`), ou null si aucun processus vivant ne le tient. */
+export function lockHolder(path = globalLockPath(), isAlive: (pid: number) => boolean = isProcessAlive): LockInfo | null {
+  const holder = readLock(path);
+  return holder && isAlive(holder.pid) ? holder : null;
+}
+
 /** Âge du fichier (ms), ou null s'il n'existe plus. */
 function ageMs(path: string): number | null {
   try {
