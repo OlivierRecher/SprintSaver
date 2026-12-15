@@ -73,7 +73,6 @@ export {
   suggestProjectName,
   typeLabelChoices,
   validateProjectName,
-  type StatusChoice,
 } from "../init/proposal.js";
 
 const NONE = "-";

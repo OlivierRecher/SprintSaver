@@ -5,6 +5,7 @@
  *   npx tsx scripts/e2e-local.ts            # modèles Sonnet partout (moins cher)
  *   npx tsx scripts/e2e-local.ts --opus     # modèles par défaut de la config (Opus)
  *   npx tsx scripts/e2e-local.ts --keep     # garde le dossier temporaire pour inspection
+ *   npx tsx scripts/e2e-local.ts --ci-fail  # le premier pipeline échoue : boucle CI et session ci-fix
  *   npx tsx scripts/e2e-local.ts --plugin   # avec un plugin (check, reviewer, événement) et un skill projet de l'utilisateur
  */
 import { execFileSync } from "node:child_process";

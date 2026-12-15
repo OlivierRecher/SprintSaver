@@ -34,6 +34,7 @@ Les sections, dans cet ordre :
 
 - **Contexte** : ce que fait le produit et pour qui, la stack, l'organisation du dépôt. 3 à 6 lignes.
 - **Commandes** : setup, build, test complet et ciblé, lint, format, typecheck, avec leurs pièges (services à démarrer, variables d'environnement, durée, contrôles que seule la CI lance).
+- **Captures d'écran** : comment lancer et voir l'application (review dans le navigateur, captures avant/après) : commande, URL et port, données et compte de démo. La session de captures peut la proposer elle-même (`launch-recipe.patch`).
 - **Conventions de code et de test** : ce que la review exige et que le code ne montre pas d'emblée, comme l'emplacement et le nommage des tests, les helpers à réutiliser, la façon de mocker ou le style des commits.
 - **Pièges connus** : tests instables, zones fragiles, différences entre local et CI, fichiers générés.
 - **Leçons des tickets précédents** : un fait général par ligne, ajouté par la rétro ou à la main.
