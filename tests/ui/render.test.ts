@@ -118,6 +118,7 @@ describe("renderTicketPage", () => {
         criteria: [
           { index: 0, text: "le total est `arrondi`", checkedInitially: false, testable: true },
           { index: 1, text: "validé par le PO", checkedInitially: false, testable: false, reason: "validation humaine" },
+          { index: 2, text: "export en CSV", checkedInitially: false, noteId: 4, noteAuthor: "lea", testable: true },
         ],
         precedents: [],
         assumptions: [],
@@ -151,6 +152,7 @@ describe("renderTicketPage", () => {
     expect(html).toContain("le total est <code>arrondi</code>");
     expect(html).toMatch(/is-proven[\s\S]*prouvé/);
     expect(html).toContain("validation humaine");
+    expect(html).toContain("commentaire de @lea");
     expect(html).toContain("Aucune leçon.");
     expect(html).not.toContain('data-live="1"');
   });

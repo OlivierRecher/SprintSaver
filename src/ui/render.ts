@@ -525,7 +525,9 @@ export function renderTicketPage(snap: Snapshot, d: TicketDetailInput, opts: Pag
               : c.testable
                 ? ["is-testable", "testable", "todo"]
                 : ["is-manual", "non testable", "info"];
-            const extra = !c.testable && c.reason ? c.reason : p?.tests.length ? p.tests.join(", ") : "";
+            const detail = !c.testable && c.reason ? c.reason : p?.tests.length ? p.tests.join(", ") : "";
+            // Case venue d'un commentaire (ADR, amendement 10) : son auteur, car elle n'est pas cochée à la livraison.
+            const extra = [c.noteAuthor ? `commentaire de @${c.noteAuthor}` : "", detail].filter(Boolean).join(" · ");
             return `<li class="${cls}">${icon(ic)}<span class="cell"><span class="tt">${inline(c.text)}</span>${extra ? `<span class="sub">${inline(extra)}</span>` : ""}</span><span class="pill">${word}</span></li>`;
           })
           .join("")}</ol>`
