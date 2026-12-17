@@ -1,11 +1,11 @@
 ---
 name: sprintsaver
-description: Régler et personnaliser SprintSaver, l'outil qui traite les tickets GitLab `auto::ready` jusqu'à une MR prête : config, skills des sessions, plugins (checks, reviewers, événements), commandes `/saver`. À utiliser dès que l'utilisateur veut changer le comportement de SprintSaver, ajouter une vérification, adapter une phase, couper une option, diagnostiquer une config ou écrire un plugin.
+description: Régler et personnaliser SprintSaver, l'outil qui traite les tickets GitLab ou GitHub `auto::ready` jusqu'à une MR (ou PR) prête : config, skills des sessions, plugins (checks, reviewers, événements), commandes `/saver`. À utiliser dès que l'utilisateur veut changer le comportement de SprintSaver, ajouter une vérification, adapter une phase, couper une option, diagnostiquer une config ou écrire un plugin.
 ---
 
 # SprintSaver : régler et personnaliser
 
-SprintSaver prend un ticket GitLab étiqueté `auto::ready`, écrit les tests de ses cases à cocher, le code, boucle sur tests, review et CI, puis livre une MR Ready. Chaque phase est une session Claude guidée par un skill ; l'enchaînement est du code fixe.
+SprintSaver prend un ticket GitLab ou GitHub étiqueté `auto::ready`, écrit les tests de ses cases à cocher, le code, boucle sur tests, review et CI, puis livre une MR Ready (une pull request sur GitHub). Chaque phase est une session Claude guidée par un skill ; l'enchaînement est du code fixe.
 
 Tout ce que l'utilisateur règle vit dans `~/.sprintsaver/` (ou `$SPRINTSAVER_HOME`). **Ne modifie jamais le dépôt de SprintSaver lui-même** : chaque besoin ci-dessous a sa place dans `~/.sprintsaver/`.
 
@@ -29,7 +29,7 @@ Tout ce que l'utilisateur règle vit dans `~/.sprintsaver/` (ou `$SPRINTSAVER_HO
 
 ## Config (`~/.sprintsaver/config.yaml`)
 
-YAML validé par un schéma : `sprintsaver config default` affiche toutes les clés avec leur description et leur valeur par défaut. Les clés courantes : `limits.*` (plafonds), `models.<phase>`, `retro.enabled`, `screenshots.enabled`, `chrome.enabled`, `commands.allowedUsers`, et pour chaque projet `setupCommand`, `testCommand`, `testMode` (`local` ou `ci-only`), `worktreeInclude`. **Jamais de jeton dans la config** : la connexion GitLab est celle de `glab`.
+YAML validé par un schéma : `sprintsaver config default` affiche toutes les clés avec leur description et leur valeur par défaut. Les clés courantes : `forge` (`kind: gitlab` ou `github`, `url`, `username`, `userId` ; une seule forge par config), `limits.*` (plafonds), `models.<phase>`, `retro.enabled`, `screenshots.enabled`, `chrome.enabled`, `commands.allowedUsers`, et pour chaque projet `setupCommand`, `testCommand`, `testMode` (`local` ou `ci-only`), `worktreeInclude`. **Jamais de jeton dans la config** : la connexion est celle de `glab` (GitLab) ou de `gh` (GitHub). Sur GitHub, `ciSource` n'a pas d'effet (tous les workflows GitHub Actions du commit sont suivis) et les statuts sont des labels. Une ancienne section `gitlab:` est migrée en `forge` au chargement.
 
 ## Skills des sessions
 
@@ -73,8 +73,8 @@ events:                         # ne bloquent jamais le ticket ; délai de 30 s
 - Un événement arrive en JSON sur l'entrée standard (`event`, `project`, `iid`, `title`, `issueUrl`, `branch`, `mrUrl`, `reason`) ; `$SPRINTSAVER_EVENT` porte son nom.
 - Le skill d'un reviewer décrit l'angle et ce qui est bloquant ; une autre session fait déjà la review générale.
 - Un check doit sortir en code 0 quand tout va bien et afficher une sortie qui aide à corriger.
-- Les plugins tournent avec les droits de l'utilisateur, sans sandbox : n'installe un plugin tiers qu'avec son accord explicite, après lui avoir montré ses commandes. Un plugin ne reçoit aucun jeton et n'écrit jamais sur GitLab.
+- Les plugins tournent avec les droits de l'utilisateur, sans sandbox : n'installe un plugin tiers qu'avec son accord explicite, après lui avoir montré ses commandes. Un plugin ne reçoit aucun jeton et n'écrit jamais sur la forge.
 
-## Piloter un ticket depuis GitLab
+## Piloter un ticket depuis la forge
 
-En commentaire du ticket ou de la MR, une commande par ligne : `/saver status`, `retry [phase] [consigne]`, `skip ci`, `skip review`, `plan` puis `go`, `stop`, `abort`, `fix [consigne]` (retouche d'une MR livrée), `next`, `opus`, `budget 4h`, `no-chrome`, `restart confirm`. `/saver help` les liste.
+En commentaire du ticket ou de la MR (PR sur GitHub), une commande par ligne : `/saver status`, `retry [phase] [consigne]`, `skip ci`, `skip review`, `plan` puis `go`, `stop`, `abort`, `fix [consigne]` (retouche d'une MR livrée), `next`, `opus`, `budget 4h`, `no-chrome`, `restart confirm`. `/saver help` les liste.

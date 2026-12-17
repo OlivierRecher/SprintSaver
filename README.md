@@ -1,8 +1,8 @@
 # SprintSaver
 
-SprintSaver surveille des projets GitLab et prend en charge les tickets étiquetés `auto::ready`. Pour chacun, il écrit d'abord des tests qui prouvent les cases à cocher du ticket, puis le code. Il enchaîne ensuite des boucles autonomes de tests, de review et de CI, et livre une merge request **Ready**, assignée à l'utilisateur de l'outil.
+SprintSaver surveille des projets GitLab ou GitHub et prend en charge les tickets étiquetés `auto::ready`. Pour chacun, il écrit d'abord des tests qui prouvent les cases à cocher du ticket, puis le code. Il enchaîne ensuite des boucles autonomes de tests, de review et de CI, et livre une merge request (une pull request sur GitHub) **Ready**, assignée à l'utilisateur de l'outil.
 
-Le travail d'ingénierie est confié à des sessions Claude (Claude Agent SDK), une par phase. Chaque session est guidée par les skills de `skills/`. L'orchestration (statuts, boucles, plafonds, git, GitLab) est du code déterministe.
+Le travail d'ingénierie est confié à des sessions Claude (Claude Agent SDK), une par phase. Chaque session est guidée par les skills de `skills/`. L'orchestration (statuts, boucles, plafonds, git, forge) est du code déterministe.
 
 Découvrir le code : [docs/architecture.md](docs/architecture.md). Décisions et leurs raisons : [docs/adr/0001-architecture-sprintsaver-v1.md](docs/adr/0001-architecture-sprintsaver-v1.md).
 
@@ -10,7 +10,7 @@ Découvrir le code : [docs/architecture.md](docs/architecture.md). Décisions et
 
 - Node.js ≥ 22 et git.
 - Claude Code installé et connecté à ton compte (`claude` dans le PATH). **`ANTHROPIC_API_KEY` ne doit pas être défini** : le SDK passe par ton login Claude Code.
-- La CLI GitLab **glab**, connectée à ton GitLab (voir ci-dessous).
+- La CLI de ta forge, connectée : **glab** pour GitLab, **gh** pour GitHub (voir ci-dessous). Une config suit une seule forge.
 - Pour chaque projet, de quoi lancer ses tests en local (SDK, runtime, services). Sinon, déclare le projet en `testMode: ci-only`.
 
 ### Connexion GitLab : glab
@@ -40,24 +40,39 @@ glab peut être connecté de deux façons :
 
 `sprintsaver doctor` vérifie que glab est installé et connecté, avec quel compte, et que chaque projet est accessible avec le scope `api`. Ce scope n'est pas lisible pour une connexion web : `doctor` émet alors un avertissement, pas une erreur.
 
+### Connexion GitHub : gh
+
+Même principe qu'avec glab (ADR, amendement 12) : SprintSaver relit le jeton de gh (`gh auth token`) et ne le garde qu'en mémoire.
+
+```bash
+brew install gh
+gh auth login --hostname github.com --scopes workflow
+```
+
+- **Scopes** : `repo` (donné par défaut par `gh auth login`) pour les issues, les PR et GitHub Actions ; `workflow` pour pousser une modification de `.github/workflows/`. `gh auth refresh -s workflow` l'ajoute à une connexion existante. Un jeton à grain fin doit avoir Contents, Issues, Pull requests, Actions et Workflows en écriture.
+- **Instances** : github.com, GitHub Enterprise Cloud (`<sous-domaine>.ghe.com`) et GitHub Enterprise Server.
+- **Différences avec GitLab** : les statuts passent par des labels (pas de statut natif d'issue) ; la CI suivie est l'ensemble des workflows GitHub Actions du commit poussé ; les captures d'écran sont commitées sur une branche `sprintsaver/captures` du dépôt (GitHub n'a pas d'API de pièces jointes) ; un dépôt privé sur un compte gratuit n'accepte pas les PR brouillon : la PR est alors ouverte avec un titre préfixé « Draft: ».
+
+`sprintsaver doctor` vérifie que gh est installé et connecté, avec quel compte, que chaque dépôt est accessible avec le droit de pousser, et les scopes `repo` et `workflow`.
+
 ## Installation
 
 ```bash
 npm install
 npm run build
 npm link          # rend la commande `sprintsaver` disponible
-sprintsaver init  # connexion GitLab, choix des projets, config proposée et vérifiée par l'agent
+sprintsaver init  # forge et connexion, choix des projets, config proposée et vérifiée par l'agent
 sprintsaver doctor --smoke
 ```
 
 Pour chaque projet, `init` lance un **agent de configuration** (ADR, amendement 5) qui propose toute la config du projet, en quelques minutes :
 - **commandes de setup, build et test qui marchent sur ta machine** : un sous-agent relève les versions de toolchain exigées par le dépôt (CI, Dockerfile, `.nvmrc`, `.python-version`, `global.json`, manifestes, README…), les compare à ce que ta machine fournit, et écrit des commandes qui fixent la version au lieu de dépendre du runtime par défaut du PATH (de préférence avec un gestionnaire de versions déjà installé : mise, fnm, volta, nvm, pyenv, uv, sdkman…). Ce qui manque est listé en **prérequis**. SprintSaver **exécute réellement** ces commandes dans un worktree jetable de la branche par défaut (trois tentatives au plus) et distingue une commande cassée de tests déjà rouges sur la branche par défaut. Rien n'est installé globalement ;
 - **checkout local** (d'où copier `.env` et dépendances), mode de test, pipeline surveillé, dossiers de dépendances, et **fichiers ignorés à copier** : ceux qu'il faut pour lancer les tests et l'application en local (config d'environnement, secrets de dev). L'agent n'en voit que les noms, jamais le contenu, et propose d'office le pendant d'un fichier d'exemple versionné (`.env` pour `.env.example`) ;
-- **les trois statuts** (en cours, livré en review, bloqué), chacun sur un statut natif GitLab ou sur un label (`sprintsaver::en-cours`, `sprintsaver::en-review`, `sprintsaver::bloque` à créer si rien ne convient), et les labels `bug` et `feature`.
+- **les trois statuts** (en cours, livré en review, bloqué), chacun sur un statut natif GitLab (GitHub n'en a pas) ou sur un label (`sprintsaver::en-cours`, `sprintsaver::en-review`, `sprintsaver::bloque` à créer si rien ne convient), et les labels `bug` et `feature`.
 
-`init` affiche la proposition complète, avec le résultat de la vérification réelle et les prérequis. Tu valides, modifies un champ, relances la vérification ou annules. Les labels manquants (et `auto::ready`) ne sont créés, et la config écrite, qu'après validation. Les agents n'ont que la lecture du dépôt : ils n'exécutent rien eux-mêmes et n'écrivent jamais sur GitLab. Si l'agent échoue, la détection simple et les questions champ par champ prennent le relais (`--no-agent` pour le forcer).
+`init` affiche la proposition complète, avec le résultat de la vérification réelle et les prérequis. Tu valides, modifies un champ, relances la vérification ou annules. Les labels manquants (et `auto::ready`) ne sont créés, et la config écrite, qu'après validation. Les agents n'ont que la lecture du dépôt : ils n'exécutent rien eux-mêmes et n'écrivent jamais sur la forge. Si l'agent échoue, la détection simple et les questions champ par champ prennent le relais (`--no-agent` pour le forcer).
 
-Sans question : `sprintsaver init --yes --project groupe/projet` accepte les propositions. `--dry-run` n'écrit rien sur GitLab ni dans la config et affiche la config produite (ou l'écrit dans `--output <fichier>`). Voir `sprintsaver init --help`. Relance `init` sur un projet quand ton environnement change (mise à jour d'un runtime, nouveau gestionnaire de versions) : ses commandes sont revérifiées.
+Sans question : `sprintsaver init --yes --project groupe/projet` accepte les propositions (`--project https://github.com/owner/repo`, ou `--forge github --project owner/repo`, pour GitHub). `--dry-run` n'écrit rien sur la forge ni dans la config et affiche la config produite (ou l'écrit dans `--output <fichier>`). Voir `sprintsaver init --help`. Relance `init` sur un projet quand ton environnement change (mise à jour d'un runtime, nouveau gestionnaire de versions) : ses commandes sont revérifiées.
 
 La config est écrite dans `~/.sprintsaver/config.yaml`, sans aucun jeton. Elle reste modifiable à la main.
 
@@ -71,10 +86,10 @@ Git ≥ 2.30 est requis (`--force-if-includes`).
 
 | Commande | Effet |
 |---|---|
-| `sprintsaver watch` | Boucle continue : interroge GitLab toutes les 2 min et traite un ticket à la fois. Un premier Ctrl+C arrête après la phase en cours, un second quitte immédiatement. |
+| `sprintsaver watch` | Boucle continue : interroge la forge toutes les 2 min et traite un ticket à la fois. Un premier Ctrl+C arrête après la phase en cours, un second quitte immédiatement. |
 | `sprintsaver run <projet>#<iid>` | Traite tout de suite ce ticket, qu'il ait le label ou non. Utile pour mettre au point les skills. |
 | `sprintsaver status` | Affiche le ticket en cours, les tickets bloqués (avec la raison), les livraisons récentes et la file d'attente. |
-| `sprintsaver doctor [--smoke]` | Vérifie la config, git, glab et sa connexion à chaque projet, Claude Code et les plugins. Avec `--smoke`, lance une mini-session Claude. |
+| `sprintsaver doctor [--smoke]` | Vérifie la config, git, glab ou gh et sa connexion à chaque projet, Claude Code et les plugins. Avec `--smoke`, lance une mini-session Claude. |
 | `sprintsaver config \| plugin \| skills \| skill` | Personnaliser : voir plus bas. |
 
 ### Cycle de vie d'un ticket
@@ -90,7 +105,7 @@ Si un plafond est atteint, si une question bloque ou si la CI de la branche par 
 
 Un commentaire de statut, mis à jour en place sur le ticket, montre l'avancement (étapes, compteurs, temps, MR).
 
-### Piloter depuis GitLab : commandes `/saver`
+### Piloter depuis la forge : commandes `/saver`
 
 Écris une commande au début d'une ligne, en commentaire du ticket ou de la MR (`watch` doit tourner ; ✅ ou ❌ confirme la lecture, 30 s au plus). Seuls toi et les comptes de `commands.allowedUsers` (config) sont écoutés.
 

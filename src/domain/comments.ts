@@ -1,5 +1,6 @@
-/** Textes des commentaires postés sur le ticket (français, markdown GitLab). ADR § 4. */
+/** Textes des commentaires postés sur le ticket (français, markdown GitLab ou GitHub). ADR § 4, amendement 12. */
 import type { AnalysisResult } from "../contracts.js";
+import { GITLAB_TERMS, type ForgeTerms } from "./forge-terms.js";
 import { codeSpan, escapeHtml, fenceFor, listItem, mentionList, oneLine } from "./markdown.js";
 
 export const DEFAULT_TRIGGER_LABEL = "auto::ready";
@@ -62,17 +63,18 @@ export function pickupComment(analysis: AnalysisResult, branch: string, opts: { 
   return finish(blocks);
 }
 
-/** Bloc repliable GitLab : le titre reste visible, le détail s'ouvre au clic. */
+/** Bloc repliable (GitLab et GitHub) : le titre reste visible, le détail s'ouvre au clic. */
 function collapsible(summary: string, lines: string[]): string {
   return [`<details><summary>${escapeHtml(summary)}</summary>`, "", ...lines, "", "</details>"].join("\n");
 }
 
 /** Pied des commentaires de blocage : où est le travail et comment relancer. */
 function relaunchLine(
-  input: { branch: string; mrUrl?: string; triggerLabel?: string; skipCi?: boolean; skipReview?: boolean },
+  input: { branch: string; mrUrl?: string; triggerLabel?: string; skipCi?: boolean; skipReview?: boolean; terms?: ForgeTerms },
   unblock: string,
 ): string {
-  const where = [`Branche ${codeSpan(input.branch)}`, ...(input.mrUrl ? [`[MR brouillon](${input.mrUrl})`] : [])].join(" · ");
+  const mr = (input.terms ?? GITLAB_TERMS).mr;
+  const where = [`Branche ${codeSpan(input.branch)}`, ...(input.mrUrl ? [`[${mr} brouillon](${input.mrUrl})`] : [])].join(" · ");
   const lines = [
     `${where}. ${unblock}, puis répondez ${codeSpan("/saver retry")} (ou remettez ${codeSpan(input.triggerLabel ?? DEFAULT_TRIGGER_LABEL)}).`,
   ];
@@ -138,6 +140,8 @@ export function blockedComment(input: {
   skipReview?: boolean;
   /** Label déclencheur (défaut `auto::ready`). */
   triggerLabel?: string;
+  /** Vocabulaire de la forge (défaut : GitLab). */
+  terms?: ForgeTerms;
 }): string {
   const blocks: string[] = [];
   const who = mentionList(input.mentions);
@@ -167,6 +171,8 @@ export function baseCiBrokenComment(input: {
   jobs?: JobLogExcerpt[];
   /** Label déclencheur (défaut `auto::ready`). */
   triggerLabel?: string;
+  /** Vocabulaire de la forge (défaut : GitLab). */
+  terms?: ForgeTerms;
 }): string {
   const blocks: string[] = [];
   const who = mentionList(input.mentions);
@@ -185,12 +191,19 @@ export function baseCiBrokenComment(input: {
   return finish(blocks);
 }
 
-export function deliveredComment(input: { mrUrl: string; provenCount: number; totalTestable: number; untestable: string[] }): string {
-  const head = `**MR prête à relire** : ${input.mrUrl}`;
+export function deliveredComment(input: {
+  mrUrl: string;
+  provenCount: number;
+  totalTestable: number;
+  untestable: string[];
+  terms?: ForgeTerms;
+}): string {
+  const mr = (input.terms ?? GITLAB_TERMS).mr;
+  const head = `**${mr} prête à relire** : ${input.mrUrl}`;
   const blocks = [input.totalTestable > 0 ? `${head} · ${input.provenCount}/${input.totalTestable} critères prouvés` : head];
   const untestable = input.untestable.map(oneLine).filter((u) => u !== "");
   if (untestable.length > 0) blocks.push(["À vérifier à la main :", ...untestable.map((u) => `- ${u}`)].join("\n"));
-  blocks.push(`Retours de review : commentez la MR, puis ${codeSpan("/saver fix")}.`);
+  blocks.push(`Retours de review : commentez la ${mr}, puis ${codeSpan("/saver fix")}.`);
   return finish(blocks);
 }
 

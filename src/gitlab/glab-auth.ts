@@ -6,56 +6,20 @@
  * Le jeton est envoyé en `Authorization: Bearer`, accepté par GitLab pour un Personal/Project Access Token comme pour
  * un jeton OAuth (`glab auth login --web`). Un jeton OAuth expire : sur un 401, le client REST relit glab une fois.
  */
-import { execFile } from "node:child_process";
+import { cachedToken, defaultExec, ForgeAuthError, type ExecFn, type TokenProvider } from "../forge/auth.js";
 
-export class GlabAuthError extends Error {
+export { defaultExec, hostOf, staticToken, type ExecFn, type ExecResult, type TokenProvider } from "../forge/auth.js";
+
+export class GlabAuthError extends ForgeAuthError {
   constructor(message: string) {
     super(message);
     this.name = "GlabAuthError";
   }
 }
 
-/** Fournit le jeton à la demande. `refresh` relit la source (jeton OAuth expiré, nouvelle connexion glab). */
-export interface TokenProvider {
-  /** Description de la source, sans le jeton (messages d'erreur, doctor). */
-  readonly label: string;
-  get(): Promise<string>;
-  refresh(): Promise<string>;
-}
-
-export interface ExecResult {
-  code: number;
-  stdout: string;
-  stderr: string;
-}
-export type ExecFn = (cmd: string, args: string[]) => Promise<ExecResult>;
-
-export const defaultExec: ExecFn = (cmd, args) =>
-  new Promise((resolve) => {
-    execFile(cmd, args, { timeout: 30_000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
-      // Commande absente (ENOENT) : code 127, comme un shell.
-      const code = err ? (typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 127) : 0;
-      resolve({ code, stdout: String(stdout), stderr: String(stderr) });
-    });
-  });
-
-/** Jeton fixe (tests, banc d'essai). */
-export function staticToken(token: string, label = "jeton fourni"): TokenProvider {
-  return { label, get: async () => token, refresh: async () => token };
-}
-
 /** Jeton de la connexion glab pour `host`, lu une fois puis gardé en mémoire ; `refresh` relit glab. */
 export function glabToken(host: string, exec: ExecFn = defaultExec): TokenProvider {
-  let value: Promise<string> | undefined;
-  const load = (): Promise<string> => {
-    const p = readGlabToken(host, exec);
-    value = p;
-    p.catch(() => {
-      if (value === p) value = undefined; // un échec n'est pas mis en cache
-    });
-    return p;
-  };
-  return { label: `connexion glab (${host})`, get: () => value ?? load(), refresh: load };
+  return cachedToken(`connexion glab (${host})`, () => readGlabToken(host, exec));
 }
 
 /**
@@ -89,8 +53,4 @@ export async function readGlabToken(host: string, exec: ExecFn = defaultExec): P
     throw new GlabAuthError(`glab n'est pas connecté à ${host} : lance \`glab auth login --hostname ${host}\`, puis relance.`);
   }
   return token;
-}
-
-export function hostOf(url: string): string {
-  return new URL(url).host;
 }

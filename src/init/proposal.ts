@@ -29,7 +29,7 @@ export const ROLE_LABELS: Record<StatusRoleName, string> = {
 /** Labels de statut proposés à la création quand le projet n'a rien d'adapté. */
 export const DEFAULT_STATUS_LABELS: Record<StatusRoleName, { name: string; color: string; description: string }> = {
   inProgress: { name: "sprintsaver::en-cours", color: "#1f75cb", description: "SprintSaver traite ce ticket." },
-  inReview: { name: "sprintsaver::en-review", color: "#108548", description: "SprintSaver a livré une MR à relire." },
+  inReview: { name: "sprintsaver::en-review", color: "#108548", description: "SprintSaver a livré le ticket, à relire." },
   blocked: { name: "sprintsaver::bloque", color: "#dd2b0e", description: "SprintSaver est bloqué : voir son dernier commentaire." },
 };
 
@@ -403,7 +403,7 @@ export function formatProposal(p: ProjectProposal, toCreate: LabelSpec[]): strin
     `  Build                : ${c.buildCommand ?? "—"}`,
     `  Test                 : ${c.testCommand ?? "—"}`,
     `  Mode de test         : ${c.testMode}`,
-    `  Pipeline surveillé   : ${c.ciSource === "merge_request" ? "pipeline de merge request" : "pipeline de branche"}`,
+    `  Pipeline surveillé   : ${p.info.forge === "github" ? "workflows GitHub Actions du commit poussé" : c.ciSource === "merge_request" ? "pipeline de merge request" : "pipeline de branche"}`,
     `  Fichiers à copier    : ${list(c.worktreeInclude)}`,
     `  Dossiers COW         : ${list(c.cowDirs)}`,
     `  Statut en cours      : ${target(c.status.inProgress)}`,

@@ -14,6 +14,7 @@ import { ticketKey } from "../config/paths.js";
 import { SIGNATURE, commandReply } from "../domain/comments.js";
 import { helpText, optionOf, parseCommands, type Command, type TicketOptions } from "../domain/commands.js";
 import { statusNoteBody } from "../domain/status-note.js";
+import { forgeTerms } from "../domain/forge-terms.js";
 import { log } from "../log.js";
 import { isInProgress, queuedIssues } from "./queue.js";
 import { canSkipReview, inCiStage, phaseIndex, reachedPhase, retryTarget } from "./resume.js";
@@ -72,7 +73,8 @@ export function createCommandService(deps: CommandDeps): CommandService {
   const stopRequested = new Set<string>();
   let chain: Promise<unknown> = Promise.resolve();
 
-  const allowed = new Set([config.gitlab.username, ...config.commands.allowedUsers].map((u) => u.toLowerCase()));
+  const allowed = new Set([config.forge.username, ...config.commands.allowedUsers].map((u) => u.toLowerCase()));
+  const terms = forgeTerms(config.forge.kind);
   const isAllowed = (username: string) => allowed.has(username.toLowerCase());
 
   async function updateRecord(key: string, fn: (record: CommandRecord) => void): Promise<void> {
@@ -110,7 +112,7 @@ export function createCommandService(deps: CommandDeps): CommandService {
     }
     switch (command.name) {
       case "help":
-        return ok(helpText());
+        return ok(helpText(terms));
       case "status":
         return ok(statusReply(ctx));
       case "stop":
@@ -144,11 +146,11 @@ export function createCommandService(deps: CommandDeps): CommandService {
         if (!state) return fail("Ce ticket n'a pas encore été pris en charge : mettez le label pour le lancer.");
         if (state.phase === "finalized") {
           return fail(
-            "Ticket livré : `/saver fix` retouche la MR (fils non résolus et consigne), `/saver restart confirm` repart de zéro.",
+            `Ticket livré : \`/saver fix\` retouche la ${terms.mr} (fils non résolus et consigne), \`/saver restart confirm\` repart de zéro.`,
           );
         }
         if (command.from) {
-          if (state.rework) return fail("Une retouche de la MR est en cours : `/saver retry` seul la reprend.");
+          if (state.rework) return fail(`Une retouche de la ${terms.mr} est en cours : \`/saver retry\` seul la reprend.`);
           const t = retryTarget(command.from, state);
           if (!t.ok) return fail(`Impossible de repartir de « ${command.from} » : ${t.reason}.`);
         }
@@ -170,12 +172,12 @@ export function createCommandService(deps: CommandDeps): CommandService {
           return fail(
             state?.rework
               ? "Une retouche est déjà en cours : `/saver retry` la reprend."
-              : "`fix` s'applique à un ticket livré, avec sa MR.",
+              : `\`fix\` s'applique à un ticket livré, avec sa ${terms.mr}.`,
           );
         }
         const threads = await gitlab.listOpenMrThreads(target.project.id, state.mrIid);
         if (threads.length === 0 && !command.guidance) {
-          return fail("Rien à corriger : aucun fil non résolu sur la MR. Ajoutez une consigne : `/saver fix <consigne>`.");
+          return fail(`Rien à corriger : aucun fil non résolu sur la ${terms.mr}. Ajoutez une consigne : \`/saver fix <consigne>\`.`);
         }
         return setRequest(ctx, { kind: "fix", guidance: command.guidance });
       }
@@ -240,7 +242,7 @@ export function createCommandService(deps: CommandDeps): CommandService {
     const { state, running } = ctx;
     if (!state) return `Ticket pas encore pris en charge : mettez le label \`${config.triggerLabel}\` pour le lancer.`;
     const next = running ? TICKET_PHASES[phaseIndex(reachedPhase(state)) + 1] : undefined;
-    const body = statusNoteBody({ state, running: next, rework: state.rework !== undefined, limits: config.limits });
+    const body = statusNoteBody({ state, running: next, rework: state.rework !== undefined, limits: config.limits, terms });
     const reason = state.phase === "blocked" ? state.blockedReason?.split("\n")[0] : undefined;
     return reason ? body.replace(SIGNATURE, `> ${reason}\n\n${SIGNATURE}`) : body;
   }

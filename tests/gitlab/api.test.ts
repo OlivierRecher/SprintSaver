@@ -24,7 +24,7 @@ function setup(routes: FakeRoute[], clock?: { t: number }) {
   const ff = fakeFetch(routes);
   const sleeps: number[] = [];
   const config = ConfigSchema.parse({
-    gitlab: { url: "https://gitlab.example.com/", username: "me", userId: 1 },
+    forge: { url: "https://gitlab.example.com/", username: "me", userId: 1 },
   });
   const api = createGitLabApi(
     config,
@@ -389,7 +389,7 @@ describe("écritures", () => {
     ]);
     await api.markMrReady(42, 3);
     expect(calls[1]!.body).toEqual({ title: "fix: x" });
-    await api.updateMr(42, 3, { assigneeIds: [1] });
+    await api.updateMr(42, 3, { assignees: [{ id: 1, username: "me" }] });
     expect(calls[2]!.body).toEqual({ assignee_ids: [1] });
   });
 
@@ -896,7 +896,7 @@ describe("correctifs relecture", () => {
   });
 
   it("POST : rejoué seulement si la requête n'est pas partie (ECONNREFUSED), propagé sinon (ECONNRESET)", async () => {
-    const config = ConfigSchema.parse({ gitlab: { url: "https://gitlab.example.com/", username: "me", userId: 1 } });
+    const config = ConfigSchema.parse({ forge: { url: "https://gitlab.example.com/", username: "me", userId: 1 } });
     const netErr = (code: string) => Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error(code), { code }) });
     let calls = 0;
     const refused = createGitLabApi(
@@ -980,7 +980,7 @@ describe("correctifs relecture", () => {
 describe("connexion glab (ADR, amendement 2)", () => {
   function glabSetup(routes: FakeRoute[], tokens: string[]) {
     const ff = fakeFetch(routes);
-    const config = ConfigSchema.parse({ gitlab: { url: "https://gitlab.example.com", username: "olivier", userId: 5 } });
+    const config = ConfigSchema.parse({ forge: { url: "https://gitlab.example.com", username: "olivier", userId: 5 } });
     let reads = 0;
     const provider = {
       label: "connexion glab (test)",

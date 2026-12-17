@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { dirname } from "node:path";
 import YAML from "yaml";
-import { ConfigSchema, type Config, type ProjectConfig } from "./schema.js";
+import { ConfigSchema, migrateLegacyConfig, type Config, type ProjectConfig } from "./schema.js";
 import { paths } from "./paths.js";
 
 export class ConfigError extends Error {}
@@ -13,7 +13,8 @@ export async function loadConfig(file = paths.config()): Promise<Config> {
   } catch {
     throw new ConfigError(`Config introuvable : ${file}. Lance d'abord \`sprintsaver init\`.`);
   }
-  const parsed = ConfigSchema.safeParse(YAML.parse(raw));
+  // Une config écrite avant le support de GitHub a une section `gitlab` : elle devient `forge` (ADR, amendement 12).
+  const parsed = ConfigSchema.safeParse(migrateLegacyConfig(YAML.parse(raw)));
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `  - ${i.path.join(".") || "(racine)"} : ${i.message}`).join("\n");
     throw new ConfigError(`Config invalide (${file}) :\n${issues}`);

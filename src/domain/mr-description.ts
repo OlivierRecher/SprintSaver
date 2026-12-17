@@ -1,5 +1,6 @@
 /** Description de MR (format ADR § 7). */
 import type { Criterion, CriterionProof, Finding, TestEntry } from "../contracts.js";
+import { GITLAB_TERMS, type ForgeTerms } from "./forge-terms.js";
 import { lineDiff } from "./line-diff.js";
 import { clip, codeSpan, escapeHtml, fenceFor, oneLine } from "./markdown.js";
 
@@ -47,9 +48,15 @@ export interface MrDescriptionInput {
   dataChanges?: DataChange[];
   /** true tant que la MR est en Draft (ajoute une bannière "en cours"). */
   inProgress: boolean;
+  /** Vocabulaire de la forge (défaut : GitLab). */
+  terms?: ForgeTerms;
 }
 
-export const IN_PROGRESS_BANNER = "> 🚧 Travail en cours — SprintSaver itère encore sur cette MR.";
+export function inProgressBanner(terms: ForgeTerms = GITLAB_TERMS): string {
+  return `> 🚧 Travail en cours — SprintSaver itère encore sur cette ${terms.mr}.`;
+}
+
+export const IN_PROGRESS_BANNER = inProgressBanner();
 
 /** Longueurs visibles : la description se relit d'un coup d'œil, le détail reste dans le ticket et le diff. */
 const CRITERION_CHARS = 140;
@@ -59,7 +66,7 @@ const NOTE_CHARS = 200;
 export function renderMrDescription(input: MrDescriptionInput): string {
   const blocks: string[] = [];
 
-  if (input.inProgress) blocks.push(IN_PROGRESS_BANNER);
+  if (input.inProgress) blocks.push(inProgressBanner(input.terms));
   blocks.push(`Closes #${input.iid}`);
   blocks.push(input.summary.trim() || "_Pas de résumé._");
 

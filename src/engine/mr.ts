@@ -1,5 +1,6 @@
 /** Titre et description de la MR d'un ticket, tirés de son état. */
 import type { TicketState } from "../contracts.js";
+import type { ForgeTerms } from "../domain/forge-terms.js";
 import { renderMrDescription, type DataChange, type ScreenCapture } from "../domain/mr-description.js";
 
 /** Contenu « avant/après » de la description de MR : captures d'écran et changements de données. */
@@ -9,7 +10,7 @@ export interface Showcase {
   dataChanges: DataChange[];
 }
 
-/** Titre de MR : sans préfixe Draft (géré par GitLab), suffixé par « (#iid) » s'il n'y est pas déjà. */
+/** Titre de MR : sans préfixe Draft (géré par la forge), suffixé par « (#iid) » s'il n'y est pas déjà. */
 export function mrTitle(title: string, iid: number): string {
   const clean = title
     .replace(/^\s*(?:draft:|\[draft\]|\(draft\))\s*/i, "")
@@ -18,7 +19,7 @@ export function mrTitle(title: string, iid: number): string {
   return clean.includes(`(#${iid})`) ? clean : `${clean} (#${iid})`;
 }
 
-export function mrDescription(st: TicketState, inProgress: boolean, summary?: string, showcase?: Showcase): string {
+export function mrDescription(st: TicketState, inProgress: boolean, summary?: string, showcase?: Showcase, terms?: ForgeTerms): string {
   const a = st.analysis;
   return renderMrDescription({
     iid: st.iid,
@@ -37,5 +38,6 @@ export function mrDescription(st: TicketState, inProgress: boolean, summary?: st
     capturesMissing: showcase?.capturesMissing,
     dataChanges: showcase?.dataChanges,
     inProgress,
+    terms,
   });
 }

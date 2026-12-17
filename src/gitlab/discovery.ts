@@ -30,11 +30,11 @@ export type TokenIdentity = { kind: "personal"; user: UserDetails } | { kind: "p
 
 /** Jeton refusé par GitLab (401) : invalide, expiré ou révoqué. */
 export class InvalidTokenError extends Error {
-  constructor() {
-    super(
-      "Jeton GitLab refusé (HTTP 401) : il est invalide, expiré ou révoqué. " +
-        "Crée un Personal Access Token ou un Project Access Token avec le scope « api », puis relance `sprintsaver init`.",
-    );
+  constructor(
+    message = "Jeton GitLab refusé (HTTP 401) : il est invalide, expiré ou révoqué. " +
+      "Crée un Personal Access Token ou un Project Access Token avec le scope « api », puis relance `sprintsaver init`.",
+  ) {
+    super(message);
     this.name = "InvalidTokenError";
   }
 }
@@ -92,6 +92,8 @@ export async function findUserByUsername(rest: GitLabRest, username: string): Pr
 }
 
 export interface ProjectInfo {
+  /** Forge du projet (absent : GitLab). */
+  forge?: "gitlab" | "github";
   id: number;
   name: string;
   pathWithNamespace: string;
@@ -506,8 +508,10 @@ export interface ProjectAccessCheck {
   accessible: boolean;
   /** Statut HTTP de l'échec d'accès au projet. */
   status?: number;
-  /** Scopes du jeton (`GET /personal_access_tokens/self`), absents s'ils ne sont pas lisibles. */
+  /** Scopes du jeton (`GET /personal_access_tokens/self`, en-tête `X-OAuth-Scopes` sur GitHub), absents s'ils ne sont pas lisibles. */
   scopes?: string[];
+  /** Le compte peut pousser sur le dépôt (GitHub), absent si inconnu. */
+  canPush?: boolean;
 }
 
 /** Vérifie qu'un jeton accède au projet et lit ses scopes. Ne lève que sur une erreur réseau. */

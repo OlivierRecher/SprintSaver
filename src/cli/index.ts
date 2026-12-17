@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { Command, CommanderError } from "commander";
+import { Command, CommanderError, Option } from "commander";
 import { ConfigError } from "../config/load.js";
 import { LockError } from "../state/lock.js";
 import { InvalidRunOption } from "../engine/processor.js";
@@ -52,39 +52,49 @@ const program = new Command();
 program
   .exitOverride()
   .name("sprintsaver")
-  .description("Prend en charge les tickets GitLab étiquetés et livre une merge request prête à relire.");
+  .description("Prend en charge les tickets GitLab ou GitHub étiquetés et livre une merge request (ou pull request) prête à relire.");
 
 const collect = (v: string, prev: string[]) => [...prev, v];
 
 program
   .command("init")
   .description(
-    "Configure SprintSaver : connexion GitLab (glab), projets suivis et, pour chaque projet, une config proposée par l'agent de configuration (commandes vérifiées par une exécution réelle, statuts, labels), à valider avant toute écriture",
+    "Configure SprintSaver : forge et connexion (glab pour GitLab, gh pour GitHub), projets suivis et, pour chaque projet, une config proposée par l'agent de configuration (commandes vérifiées par une exécution réelle, statuts, labels), à valider avant toute écriture",
   )
-  .option("--project <chemin>", "projet GitLab à configurer (groupe/projet ou URL) ; répétable", collect, [])
+  .option("--project <chemin>", "projet à configurer (groupe/projet, owner/repo ou URL) ; répétable", collect, [])
   .option("--yes", "aucune question : accepte les propositions, garde les valeurs existantes ou par défaut pour le reste")
   .option(
     "--dry-run",
-    "aucune écriture sur GitLab ni dans la config de SprintSaver : la config produite est affichée, ou écrite dans --output",
+    "aucune écriture sur la forge ni dans la config de SprintSaver : la config produite est affichée, ou écrite dans --output",
   )
   .option("--output <fichier>", "écrit la config produite dans ce fichier au lieu de la config de SprintSaver")
-  .option("--url <adresse>", "instance GitLab (défaut : config existante, sinon https://gitlab.com)")
-  .option("--username <nom>", "jeton de projet : ton username GitLab, à qui assigner les MR (utile avec --yes)")
+  .addOption(
+    new Option(
+      "--forge <forge>",
+      "forge des tickets (défaut : déduite de l'URL, sinon config existante, sinon question ; gitlab avec --yes)",
+    ).choices(["gitlab", "github"]),
+  )
+  .option("--url <adresse>", "instance de la forge (défaut : config existante, sinon https://gitlab.com ou https://github.com)")
+  .option(
+    "--username <nom>",
+    "jeton sans utilisateur (jeton de projet, GitHub App) : ton username, à qui assigner les MR (utile avec --yes)",
+  )
   .option("--no-agent", "sans agent de configuration : détection simple et questions champ par champ")
   .addHelpText(
     "after",
     `
 Comportement :
-  Sans option, init pose ses questions (instance, projets, auteur des commits) et, pour chaque projet, affiche
+  Sans option, init pose ses questions (forge, instance, projets, auteur des commits) et, pour chaque projet, affiche
   la config proposée par l'agent : valider, modifier un champ, revérifier les commandes, ignorer le projet ou
   tout annuler. Les labels manquants et la config ne sont écrits qu'après validation.
 
   --yes        aucune question. Projets : ceux de --project, sinon ceux de la config existante (les autres projets
-               déjà suivis restent inchangés). Instance : --url, sinon celle de l'URL passée à --project, sinon
-               la config existante, sinon https://gitlab.com. glab doit déjà être connecté. Auteur des commits :
-               config existante, sinon compte GitLab, sinon config git globale. Une config dont les commandes
+               déjà suivis restent inchangés). Forge : --forge, sinon celle de l'URL, sinon la config existante,
+               sinon GitLab. Instance : --url, sinon celle de l'URL passée à --project, sinon la config
+               existante, sinon https://gitlab.com ou https://github.com. glab (ou gh) doit déjà être connecté.
+               Auteur des commits : config existante, sinon compte de la forge, sinon config git globale. Une config dont les commandes
                ne passent pas la vérification est acceptée avec un avertissement.
-  --dry-run    rien n'est écrit sur GitLab (les labels à créer sont listés) ni dans la config de SprintSaver :
+  --dry-run    rien n'est écrit sur la forge (les labels à créer sont listés) ni dans la config de SprintSaver :
                la config est affichée sur la sortie standard, ou écrite dans --output. Le clone de référence et
                les worktrees jetables de vérification restent créés dans $SPRINTSAVER_HOME.
   La racine des données est $SPRINTSAVER_HOME (défaut ~/.sprintsaver). La recherche du checkout local parcourt
@@ -93,16 +103,27 @@ Comportement :
 Exemples :
   sprintsaver init
   sprintsaver init --yes --project groupe/projet
+  sprintsaver init --yes --project https://github.com/owner/repo
   sprintsaver init --yes --dry-run --project https://gitlab.example.com/groupe/projet --output /tmp/config.yaml`,
   )
   .action(
     action(
-      (opts: { project: string[]; yes?: boolean; dryRun?: boolean; output?: string; url?: string; username?: string; agent: boolean }) =>
+      (opts: {
+        project: string[];
+        yes?: boolean;
+        dryRun?: boolean;
+        output?: string;
+        forge?: "gitlab" | "github";
+        url?: string;
+        username?: string;
+        agent: boolean;
+      }) =>
         runInit({
           projects: opts.project,
           yes: opts.yes === true,
           dryRun: opts.dryRun === true,
           agent: opts.agent,
+          ...(opts.forge ? { forge: opts.forge } : {}),
           ...(opts.output ? { output: opts.output } : {}),
           ...(opts.url ? { url: opts.url } : {}),
           ...(opts.username ? { username: opts.username } : {}),
@@ -129,7 +150,7 @@ program
 
 program
   .command("doctor")
-  .description("Vérifie la config, git, le token GitLab et Claude Code")
+  .description("Vérifie la config, git, la connexion à la forge (glab ou gh) et Claude Code")
   .option("--smoke", "lance aussi une courte session agent de test")
   .action(action((opts: { smoke?: boolean }) => doctorCommand(opts)));
 

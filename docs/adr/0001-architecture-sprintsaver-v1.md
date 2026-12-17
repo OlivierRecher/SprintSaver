@@ -528,6 +528,43 @@ Herdr sert de modèle : l'outil marche sans config, un plugin est un dossier ave
 - **Positives** : un critère ajouté en commentaire est pris en compte ; un ticket court ne bloque plus pour une question de forme.
 - **Négatives** : sans case, aucun critère n'est prouvé par un test dédié (pas de phase d'écriture des tests, pas de vérification des critères) ; une case prouvée venue d'un commentaire n'est pas cochée sur GitLab.
 
+## Amendement 12 — GitHub comme forge (2026-12-17)
+
+- **Statut** : accepté. Étend les § 4, 9 et 11 et les amendements 1, 2, 3 et 5 à GitHub. (L'amendement 11 est réservé à l'interface de suivi, en cours de revue.)
+
+### Contexte
+
+Des projets suivis vivent sur GitHub : tickets en issues, revue en pull requests, CI en GitHub Actions. Le moteur ne dépend que du port de la forge (`GitLabApi`, `src/contracts.ts`) ; c'est donc une deuxième implémentation de ce port, pas un deuxième moteur.
+
+### Décision
+
+- **Une forge par config** : `forge: { kind: gitlab | github, url, username, userId }` remplace `gitlab:`. Une ancienne section `gitlab:` est migrée au chargement (`kind: gitlab`) et réécrite au format `forge` à la sauvegarde suivante. Suivre à la fois des projets GitLab et GitHub demande deux `SPRINTSAVER_HOME`.
+- **Connexion par gh** (comme glab, amendement 2) : le jeton est lu à la demande par `gh auth token --hostname <hôte>` et gardé en mémoire ; aucun jeton dans la config. `sprintsaver init` propose `gh auth login --hostname <hôte> --scopes workflow`. git s'authentifie en Basic `x-access-token:<jeton>` (GitLab : `oauth2`). Scopes : `repo` est requis, `workflow` est nécessaire pour pousser une modification de `.github/workflows/` (doctor avertit s'il manque) ; un jeton à grain fin n'expose pas ses scopes, doctor le signale sans échouer.
+- **Instances** : github.com (API `api.github.com`), GitHub Enterprise Cloud à résidence des données (`<sous-domaine>.ghe.com` → `api.<sous-domaine>.ghe.com`) et GitHub Enterprise Server (`<instance>/api/v3`, `/api/graphql`).
+- **Correspondances du port** :
+  - ticket = issue (les PR sont exclues des listes), MR = pull request, `iid` = numéro ;
+  - statuts : labels seulement, GitHub n'a pas de statut natif d'issue hors Projects ; `init` ne propose donc que des labels ;
+  - brouillon : PR draft ; si le dépôt les refuse (dépôt privé d'un compte gratuit, 422), PR ordinaire au titre préfixé « Draft: », retiré au passage en Ready (`markPullRequestReadyForReview` en GraphQL sinon) ;
+  - assignation par login (`MrPatch.assignees` porte id et username, GitLab assigne par id) ;
+  - fils de review : fils de la PR lus, répondus et résolus par GraphQL ; commentaires de MR = conversation de la PR ;
+  - réactions : correspondance vers les huit réactions GitHub ;
+  - précédents : `closedByPullRequestsReferences` ; tickets liés : parent et sous-issues (GraphQL), liste vide si indisponible ;
+  - images du ticket : sources du HTML rendu par GitHub (URL signées des pièces jointes d'un dépôt privé) ; le jeton n'est envoyé qu'aux hôtes GitHub ;
+  - captures (amendement 3) : pas d'API de pièces jointes ; l'orchestrateur commite les images sur une branche orpheline `sprintsaver/captures` (API Git Data, sans workflow donc sans CI) et les lie par leur adresse épinglée au commit.
+- **CI = GitHub Actions** : le « pipeline » d'un commit est l'ensemble des runs dont `head_sha` est ce commit, un par workflow et par événement. Il est fini quand tous les runs le sont, constaté sur deux relevés identiques consécutifs (un workflow déclenché par l'ouverture de la PR peut apparaître après un premier run fini). Pas de workflow actif, ou aucun run dans le délai d'apparition : pas de CI. Jobs en échec nommés « <workflow> › <job> » ; relance par `rerun-failed-jobs`, puis attente d'une nouvelle tentative. `ciSource` n'a pas d'effet. Un job qu'aucun runner ne prend n'est pas détecté : le plafond d'attente de la CI s'applique.
+- **Sessions** : le serveur MCP en lecture seule s'appelle `github` (mêmes outils : `search_issues`, `get_issue`, `get_issue_closing_mrs`, `get_mr_diff`). Le préambule précise que « MR », « pipeline » et « job » des skills désignent la PR et GitHub Actions. Le garde-fou refuse aussi `gh` et les appels réseau vers `github.com`, `api.github.com` et `*.ghe.com` (pas les contenus bruts publics).
+- **Textes** : les commentaires postés, le commentaire de statut, les réponses aux commandes et la bannière de description disent « PR » sur GitHub. Les skills restent écrits avec le vocabulaire GitLab.
+- **Type du ticket** : à défaut de label, les types d'issue GitHub `Bug` et `Feature` donnent le type (en plus d'`incident` sur GitLab).
+
+### Conséquences
+
+- **Positives** : le même moteur, les mêmes skills et les mêmes commandes `/saver` sur les deux forges ; la logique propre à chaque forge reste dans `src/gitlab/` et `src/github/`, le choix dans `src/forge/connect.ts` et `src/app.ts`.
+- **Négatives** :
+  - gh devient une dépendance pour les projets GitHub ;
+  - les captures ajoutent une branche `sprintsaver/captures` au dépôt ;
+  - un dépôt privé sur un compte gratuit n'a pas de PR draft : la PR est ouverte tout de suite, signalée par son titre ;
+  - le nom `GitLabApi` du port et le champ `deps.gitlab` sont gardés pour limiter le bruit du changement : ils désignent la forge.
+
 ## Hors périmètre v1 (reporté)
 
 - **Sécurité** : allowlist des personnes autorisées à poser `auto::ready`, sandbox Docker, défense contre l'injection de prompt via les tickets.

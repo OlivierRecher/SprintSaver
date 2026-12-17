@@ -50,7 +50,7 @@ afterEach(async () => {
 });
 
 function config(overrides: Record<string, unknown> = {}) {
-  return ConfigSchema.parse({ gitlab: { token: "t", username: "u", userId: 1 }, ...overrides });
+  return ConfigSchema.parse({ forge: { username: "u", userId: 1 }, ...overrides });
 }
 
 function success(structured: unknown, extra: Record<string, unknown> = {}): SDKMessage {
@@ -207,6 +207,19 @@ describe("createAgentRunner", () => {
     expect(await call("/etc/hosts")).toHaveProperty("hookSpecificOutput.permissionDecision", "deny");
   });
 
+  it("sur GitHub : serveur MCP github et préambule qui traduit « MR » en PR (ADR, amendement 12)", async () => {
+    const q = fakeQuery([[success({ files: [], count: 0 })]]);
+    const cfg = config({ forge: { kind: "github", username: "u", userId: 1 } });
+    const runner = createAgentRunner({ config: cfg, gitlab, queryFn: q.fn, skillsRoot, claudeExecutable: CLAUDE });
+    await runner.run(request());
+    const opts = q.calls[0]?.options as Options;
+    expect(Object.keys(opts.mcpServers ?? {})).toEqual(["github"]);
+    const append = (opts.systemPrompt as { append: string }).append;
+    expect(append).toContain("ticket GitHub jusqu'à une pull request prête à relire");
+    expect(append).toContain("« MR » y désigne la pull request (PR)");
+    expect(append).toContain("N'utilise ni gh ni l'API HTTP");
+  });
+
   it("passe les bonnes options au SDK", async () => {
     const q = fakeQuery([[success({ files: [], count: 0 })]]);
     const runner = createAgentRunner({ config: config(), gitlab, queryFn: q.fn, skillsRoot, claudeExecutable: CLAUDE });
@@ -226,6 +239,7 @@ describe("createAgentRunner", () => {
     expect(opts.maxTurns).toBe(150);
     expect(opts.hooks?.PreToolUse).toHaveLength(1);
     expect(Object.keys(opts.mcpServers ?? {})).toEqual(["gitlab"]);
+    expect((opts.systemPrompt as { append: string }).append).toContain("outils MCP `gitlab`");
     expect(opts.outputFormat?.type).toBe("json_schema");
     expect((opts.outputFormat!.schema as { type?: string }).type).toBe("object");
     const sp = opts.systemPrompt as { type: string; preset: string; append: string };

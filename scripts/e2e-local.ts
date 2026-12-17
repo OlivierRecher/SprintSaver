@@ -79,7 +79,7 @@ const project = {
   status: { mode: "labels" as const, inProgress: "st::doing", inReview: "st::review", blocked: "st::blocked" },
 };
 const config = ConfigSchema.parse({
-  gitlab: { username: "olivier", userId: 42 },
+  forge: { kind: "gitlab", username: "olivier", userId: 42 },
   git: { authorName: "SprintSaver E2E", authorEmail: "e2e@example.invalid" },
   models: args.has("--opus") ? {} : Object.fromEntries(AGENT_PHASES.map((p) => [p, SONNET])),
   projects: [project],

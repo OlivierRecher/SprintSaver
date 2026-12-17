@@ -18,6 +18,14 @@ describe("util", () => {
     expect(typeFromIssue({ labels: [], issueType: "issue" }, p)).toBeNull();
   });
 
+  it("type natif d'une issue GitHub (Bug, Feature) quand aucun label ne tranche", () => {
+    const p = makeProject();
+    expect(typeFromIssue({ labels: [], issueType: "bug" }, p)).toEqual({ type: "bug", source: "issue_type" });
+    expect(typeFromIssue({ labels: [], issueType: "Feature" }, p)).toEqual({ type: "feature", source: "issue_type" });
+    expect(typeFromIssue({ labels: [], issueType: "task" }, p)).toBeNull();
+    expect(typeFromIssue({ labels: ["feature"], issueType: "bug" }, p)).toEqual({ type: "feature", source: "labels" });
+  });
+
   it("repère les tests en échec dans des sorties courantes", () => {
     const out = ["FAIL src/a.test.ts > somme", " ✗ arrondit", "not ok 3 - parse vide", "--- FAIL: TestX (0.00s)", "ok"].join("\n");
     expect(extractFailingTests(out)).toEqual(["src/a.test.ts > somme", "arrondit", "parse vide", "TestX"]);

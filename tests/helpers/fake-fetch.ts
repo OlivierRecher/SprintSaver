@@ -6,6 +6,8 @@ import type { FetchFn } from "../../src/gitlab/rest.js";
 
 export interface FakeRequest {
   method: string;
+  /** Adresse complète demandée (hôte compris). */
+  url: string;
   path: string;
   query: URLSearchParams;
   body: unknown;
@@ -43,6 +45,7 @@ export function fakeFetch(routes: FakeRoute[] = []): FakeFetch {
     const rawBody = init?.body;
     const req: FakeRequest = {
       method,
+      url: url.href,
       path,
       query: url.searchParams,
       body: typeof rawBody === "string" ? JSON.parse(rawBody) : undefined,

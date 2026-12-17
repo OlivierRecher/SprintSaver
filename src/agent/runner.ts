@@ -31,7 +31,9 @@ import { chromeFor, modelFor, type AgentPhase, type Config } from "../config/sch
 import { paths } from "../config/paths.js";
 import { log } from "../log.js";
 import { resolveClaudeExecutable } from "./claude-path.js";
-import { createGitLabReadServer, GITLAB_MCP_SERVER_NAME } from "./gitlab-tools.js";
+import { createGitLabReadServer, forgeMcpServerName } from "./gitlab-tools.js";
+import { forgeTerms } from "../domain/forge-terms.js";
+import type { ForgeKind } from "../config/schema.js";
 import { createGuardHooks } from "./guard-hook.js";
 import { buildSkillContext } from "./skills.js";
 import type { SkillLayer } from "../plugins/registry.js";
@@ -61,17 +63,28 @@ export function effortFor(phase: AgentPhase): EffortLevel {
   return LIGHT_PHASES.has(phase) ? "medium" : "high";
 }
 
-export const SPRINTSAVER_PREAMBLE = `# Contexte d'exécution SprintSaver
+/** Préambule de chaque session, selon la forge (ADR, amendement 12). */
+export function sessionPreamble(kind: ForgeKind = "gitlab"): string {
+  const t = forgeTerms(kind);
+  const server = forgeMcpServerName(kind);
+  const vocabulary =
+    t.kind === "gitlab"
+      ? ""
+      : `\n- Les skills et les prompts sont écrits pour GitLab : « MR » y désigne la pull request (PR) du ticket, « pipeline » et « job » ses workflows et jobs GitHub Actions.`;
+  return `# Contexte d'exécution SprintSaver
 
-Tu es une phase d'un pipeline automatisé (SprintSaver) qui traite un ticket GitLab jusqu'à une merge request prête à relire.
+Tu es une phase d'un pipeline automatisé (SprintSaver) qui traite un ticket ${t.forge} jusqu'à une ${t.mrLong} prête à relire.${vocabulary}
 - Aucun humain ne lit cette session et personne ne répondra à tes questions : tranche toi-même, documente tes hypothèses dans ta sortie, et signale dans la sortie ce qui bloque vraiment.
 - Travaille uniquement dans le répertoire courant (le worktree du ticket). N'écris jamais ailleurs, sauf dans /tmp.
 - Ne pousse jamais, ne fais ni fetch, ni pull, ni rebase, et ne touche pas aux remotes : l'orchestrateur gère le remote.
 - Ne commite pas : l'orchestrateur commite lui-même à la fin de la phase. Laisse tes modifications dans l'arbre de travail.
-- GitLab n'est accessible qu'en lecture, via les outils MCP \`${GITLAB_MCP_SERVER_NAME}\` (search_issues, get_issue, get_issue_closing_mrs, get_mr_diff). N'utilise ni glab ni l'API HTTP.
+- ${t.forge} n'est accessible qu'en lecture, via les outils MCP \`${server}\` (search_issues, get_issue, get_issue_closing_mrs, get_mr_diff). N'utilise ni ${t.cli} ni l'API HTTP.
 - Un garde-fou refuse les commandes interdites : si un appel est refusé, lis la raison et adapte-toi, ne cherche pas à le contourner.
 - Le shell des commandes est souvent zsh : un motif glob sans correspondance y fait échouer toute la commande (« no matches found »). Mets entre guillemets les motifs destinés à la commande elle-même (\`grep -r --include='*.ts'\`, \`find . -name '*.test.ts'\`) et vérifie l'existence d'un fichier avant d'utiliser un glob dessus.
 - Termine en produisant la sortie structurée demandée, conforme au schéma JSON fourni. L'orchestrateur ne lit que cette sortie.`;
+}
+
+export const SPRINTSAVER_PREAMBLE = sessionPreamble("gitlab");
 
 /**
  * Outils intégrés offerts aux sessions de ticket, et seulement eux. Le preset de Claude Code en ajoute une
@@ -260,7 +273,11 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
     });
     log.debug({ phase: req.phase, ticket: req.ticketKey, skills: skills.loaded }, "skills chargés");
 
-    const append = [SPRINTSAVER_PREAMBLE, skills.text, req.context?.trim() ? `# Contexte du ticket\n\n${req.context.trim()}` : ""]
+    const append = [
+      sessionPreamble(config.forge.kind),
+      skills.text,
+      req.context?.trim() ? `# Contexte du ticket\n\n${req.context.trim()}` : "",
+    ]
       .filter((s) => s.length > 0)
       .join("\n\n---\n\n");
 
@@ -296,7 +313,7 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
       permissionMode: "bypassPermissions",
       allowDangerouslySkipPermissions: true,
       hooks: createGuardHooks(req.worktreePath, req.extraWritableRoots),
-      mcpServers: { [GITLAB_MCP_SERVER_NAME]: createGitLabReadServer(deps.gitlab, req.project) },
+      mcpServers: { [forgeMcpServerName(config.forge.kind)]: createGitLabReadServer(deps.gitlab, req.project, config.forge.kind) },
       outputFormat: { type: "json_schema", schema: toOutputJsonSchema(req.outputSchema) },
       maxTurns: config.limits.maxTurnsPerSession,
       env: sessionEnv(),

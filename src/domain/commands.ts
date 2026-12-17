@@ -6,6 +6,7 @@
  * les déclencher.
  */
 import { SIGNATURE } from "./comments.js";
+import { GITLAB_TERMS, type ForgeTerms } from "./forge-terms.js";
 
 export const COMMAND_PREFIX = "/saver";
 
@@ -183,7 +184,7 @@ export function parseCommands(body: string): ParsedCommand[] {
 const cmd = (text: string) => `\`${COMMAND_PREFIX} ${text}\``;
 
 /** Réponse de `help`. */
-export function helpText(): string {
+export function helpText(terms: ForgeTerms = GITLAB_TERMS): string {
   return [
     "**Commandes SprintSaver** (réservées à l'utilisateur de l'outil et aux personnes autorisées)",
     "",
@@ -192,7 +193,7 @@ export function helpText(): string {
     `- ${cmd("skip ci")} : livre sans pipeline vert ; ${cmd("skip review")} : saute la review bloquée`,
     `- ${cmd("plan")} avant le démarrage, puis ${cmd("go [consigne]")} : publie le plan et attend la validation (${cmd("go")} reprend aussi un ticket mis en pause)`,
     `- ${cmd("stop")} : pause après la phase en cours ; ${cmd("abort")} : pause immédiate`,
-    `- ${cmd("fix [consigne]")} sur une MR livrée : corrige les threads non résolus et la consigne`,
+    `- ${cmd("fix [consigne]")} sur une ${terms.mr} livrée : corrige les threads non résolus et la consigne`,
     `- ${cmd("next")} : passe ce ticket en tête de file`,
     `- ${cmd("opus")}, ${cmd("budget 4h")}, ${cmd("no-chrome")} : options de ce ticket`,
     `- ${cmd("restart confirm")} : repart de zéro (branche et état supprimés)`,

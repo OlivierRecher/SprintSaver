@@ -2,6 +2,7 @@
 import { TICKET_PHASES, type TicketPhase, type TicketState } from "../contracts.js";
 import { codeSpan, oneLine } from "./markdown.js";
 import { SIGNATURE } from "./comments.js";
+import { GITLAB_TERMS, type ForgeTerms } from "./forge-terms.js";
 
 interface Stage {
   label: string;
@@ -27,10 +28,13 @@ export interface StatusNoteInput {
   /** Retouche d'une MR livrée en cours (`fix`). */
   rework?: boolean;
   limits: { testFix: number; review: number; ci: number };
+  /** Vocabulaire de la forge (défaut : GitLab). */
+  terms?: ForgeTerms;
 }
 
 export function statusNoteBody(input: StatusNoteInput): string {
   const { state, running } = input;
+  const mr = (input.terms ?? GITLAB_TERMS).mr;
   const reached = state.phase === "blocked" ? (state.phaseBeforeBlock ?? "picked") : state.phase;
   const reachedIdx = idx(reached);
   const blocked = state.phase === "blocked";
@@ -48,8 +52,8 @@ export function statusNoteBody(input: StatusNoteInput): string {
   });
 
   let headline: string;
-  if (input.rework) headline = blocked ? "⛔ retouches bloquées" : "⏳ retouches de la MR en cours";
-  else if (delivered) headline = "✅ MR prête à relire";
+  if (input.rework) headline = blocked ? "⛔ retouches bloquées" : `⏳ retouches de la ${mr} en cours`;
+  else if (delivered) headline = `✅ ${mr} prête à relire`;
   else if (blocked) headline = "⛔ bloqué";
   else if (state.pause?.reason === "plan") headline = "⏸ plan à valider";
   else if (paused) headline = "⏸ en pause";
@@ -61,7 +65,7 @@ export function statusNoteBody(input: StatusNoteInput): string {
     `test/fix ${state.counters.testFix}/${input.limits.testFix}`,
     `review ${state.counters.review}/${input.limits.review}`,
     `CI ${state.counters.ci}/${input.limits.ci}`,
-    ...(state.mrUrl ? [`[MR](${state.mrUrl})`] : []),
+    ...(state.mrUrl ? [`[${mr}](${state.mrUrl})`] : []),
   ];
   const hints = blocked
     ? [codeSpan("/saver retry"), codeSpan("/saver status")]

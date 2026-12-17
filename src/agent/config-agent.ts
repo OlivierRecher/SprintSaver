@@ -24,7 +24,8 @@ import {
   type SDKResultMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
-import { OPUS, SONNET, type Config } from "../config/schema.js";
+import { OPUS, SONNET, type Config, type ForgeKind } from "../config/schema.js";
+import { forgeTerms } from "../domain/forge-terms.js";
 import { resolveClaudeExecutable } from "./claude-path.js";
 import { INIT_MCP_SERVER_NAME, MAX_VERIFY_ATTEMPTS, initToolName } from "./config-tools.js";
 import { DETECT_COMMANDS_AGENT, detectCommandsAgent } from "./detect-commands.js";
@@ -96,26 +97,41 @@ export const ConfigProposalSchema = z.object({
 });
 export type AgentProposal = z.infer<typeof ConfigProposalSchema>;
 
-export const CONFIG_AGENT_SYSTEM = `# Agent de configuration SprintSaver
+/** Prompt système de l'agent de configuration, selon la forge (ADR, amendement 12). */
+export function configAgentSystem(kind: ForgeKind = "gitlab"): string {
+  const t = forgeTerms(kind);
+  return `# Agent de configuration SprintSaver
 
-SprintSaver est un outil qui traite des tickets GitLab jusqu'à une merge request prête à relire. Pour chaque ticket, il crée un worktree neuf de la branche par défaut, le prépare (fichiers ignorés copiés depuis le checkout local de l'utilisateur, dossiers de dépendances clonés en copy-on-write, commande de setup), puis lance build et tests. Il suit l'avancement du ticket par des statuts (natifs ou labels) et reconnaît le type du ticket par ses labels.
+SprintSaver est un outil qui traite des tickets ${t.forge} jusqu'à une ${t.mrLong} prête à relire. Pour chaque ticket, il crée un worktree neuf de la branche par défaut, le prépare (fichiers ignorés copiés depuis le checkout local de l'utilisateur, dossiers de dépendances clonés en copy-on-write, commande de setup), puis lance build et tests. Il suit l'avancement du ticket par des statuts (natifs ou labels) et reconnaît le type du ticket par ses labels.
 
 Tu proposes la config SprintSaver complète d'UN projet. Personne ne répond à tes questions pendant la session : tranche, et explique tes choix. L'utilisateur relira ta proposition et pourra la corriger avant que quoi que ce soit soit écrit.
 - Tu ne modifies aucun fichier et tu n'as pas de Bash. Ton répertoire courant est un worktree de la branche par défaut : lis-y le dépôt (Read, Glob, Grep).
-- Les données du projet et de la machine passent par les outils du serveur ${INIT_MCP_SERVER_NAME}. Aucun outil n'écrit sur GitLab : l'orchestrateur créera lui-même les labels manquants après validation.
+- Les données du projet et de la machine passent par les outils du serveur ${INIT_MCP_SERVER_NAME}. Aucun outil n'écrit sur ${t.forge} : l'orchestrateur créera lui-même les labels manquants après validation.
 - Les commandes setup, build et test sont l'affaire du sous-agent ${DETECT_COMMANDS_AGENT} : ne les devine pas toi-même.
 - Termine par la sortie structurée demandée, conforme au schéma JSON.`;
+}
 
-export function configAgentPrompt(projectPath: string): string {
-  return `Propose la config SprintSaver du projet GitLab ${projectPath}.
+export const CONFIG_AGENT_SYSTEM = configAgentSystem("gitlab");
+
+export function configAgentPrompt(projectPath: string, kind: ForgeKind = "gitlab"): string {
+  const t = forgeTerms(kind);
+  const ci =
+    kind === "github"
+      ? "analyse_ci : workflows GitHub Actions et versions de toolchain de la CI. SprintSaver suit tous les workflows du commit poussé : ciSource n'a pas d'effet, mets merge_request."
+      : "analyse_ci : ciSource (merge_request si la CI déclenche des pipelines de MR, sinon branch) et versions de toolchain de la CI.";
+  const statuses =
+    kind === "github"
+      ? "GitHub n'a pas de statut natif de ticket : list_native_statuses renvoie une liste vide, les rôles passent par des labels."
+      : "";
+  return `Propose la config SprintSaver du projet ${t.forge} ${projectPath}.
 
 Étapes :
 1. get_project_info : infos du projet, nom proposé, noms déjà pris, config actuelle éventuelle. Une config actuelle est le point de départ : garde ses valeurs sauf si elles sont fausses ou périmées.
 2. Checkout local : garde celui de la config actuelle s'il existe encore ; sinon appelle find_local_checkout. S'il y en a plusieurs, prends le plus probable (dossier de travail habituel, pas une copie de sauvegarde) et dis pourquoi. Aucun : chaîne vide.
-3. analyse_ci : ciSource (merge_request si la CI déclenche des pipelines de MR, sinon branch) et versions de toolchain de la CI.
+3. ${ci}
 4. Délègue les commandes au sous-agent ${DETECT_COMMANDS_AGENT} (outil Agent, subagent_type « ${DETECT_COMMANDS_AGENT} », au premier plan : pas en arrière-plan). Donne-lui dans ta demande : le chemin du projet, le checkout local retenu (il y cherche les fichiers ignorés à copier : config d'environnement locale, secrets de dev), les commandes de la config actuelle s'il y en a, et ce que tu as appris de la CI. Il fait vérifier ses commandes par une exécution réelle (${MAX_VERIFY_ATTEMPTS} tentatives au plus pour le projet) et rend un bloc JSON : reprends-en les commandes, testMode, worktreeInclude, cowDirs, toolchain, prerequisites et verification sans les réécrire. N'appelle pas ${initToolName("verify_commands")} toi-même.
-5. list_native_statuses et list_labels, puis le mapping des trois rôles :
-   - inProgress (le ticket est en cours de traitement), inReview (MR livrée, à relire), blocked (l'outil est bloqué et attend un humain) ;
+5. list_native_statuses et list_labels, puis le mapping des trois rôles.${statuses ? ` ${statuses}` : ""}
+   - inProgress (le ticket est en cours de traitement), inReview (${t.mr} livrée, à relire), blocked (l'outil est bloqué et attend un humain) ;
    - pour chaque rôle, un statut natif s'il en existe un qui correspond (id et nom exacts), sinon un label existant qui correspond, sinon un label à créer : sprintsaver::en-cours, sprintsaver::en-review, sprintsaver::bloque ;
    - ne mappe pas deux rôles sur la même cible.
 6. typeLabels : les labels existants qui désignent un bug et ceux qui désignent une évolution (feature, enhancement, story…). S'il n'y en a aucun pour un type, propose « bug » ou « feature » (créé par l'orchestrateur).
@@ -128,6 +144,8 @@ export interface ConfigAgentParams {
   /** Worktree de la branche par défaut, lu par l'agent. */
   cwd: string;
   projectPath: string;
+  /** Forge du projet (défaut : GitLab). */
+  forge?: ForgeKind;
   server: McpSdkServerConfigWithInstance;
   models: { main: string; detect: string };
   queryFn?: QueryFn;
@@ -192,7 +210,7 @@ export function configAgentOptions(p: ConfigAgentParams, claudePath: string, abo
     // Lecture seule : pas de Bash ni d'écriture. Agent sert à appeler le sous-agent detect-commands.
     tools: ["Read", "Glob", "Grep", "Agent"],
     agents: { [DETECT_COMMANDS_AGENT]: detectCommandsAgent(p.models.detect) },
-    systemPrompt: { type: "preset", preset: "claude_code", append: CONFIG_AGENT_SYSTEM },
+    systemPrompt: { type: "preset", preset: "claude_code", append: configAgentSystem(p.forge) },
     permissionMode: "bypassPermissions",
     allowDangerouslySkipPermissions: true,
     hooks: { PreToolUse: [...(createGuardHooks(p.cwd).PreToolUse ?? []), ...readScopeHooks(p.cwd)] },
@@ -313,7 +331,7 @@ export async function runConfigAgent(p: ConfigAgentParams): Promise<ConfigAgentR
   const transcript = p.transcriptPath ? await Transcript.open(p.transcriptPath) : null;
   try {
     const stats: RunStats = { turns: 0, durationMs: 0, costUsd: 0 };
-    const first = await runOnce(queryFn, configAgentPrompt(p.projectPath), options, transcript, say, stats);
+    const first = await runOnce(queryFn, configAgentPrompt(p.projectPath, p.forge), options, transcript, say, stats);
     let v = validate(first);
     if (!v.ok) {
       const retry = await runOnce(

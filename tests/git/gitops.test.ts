@@ -538,4 +538,23 @@ describe("jeton glab (ADR, amendement 2)", () => {
     expect(auths.length).toBeGreaterThan(0);
     expect(auths.every((a) => a === `Basic ${Buffer.from("oauth2:glab-oauth-token").toString("base64")}`)).toBe(true);
   });
+
+  it("GitHub : utilisateur Basic x-access-token (ADR, amendement 12)", async () => {
+    const auths: string[] = [];
+    const server = createServer((req, res) => {
+      auths.push(String(req.headers.authorization ?? ""));
+      res.statusCode = 404;
+      res.end();
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const viaGh = createGitOps({ token: "gho_token", basicUser: "x-access-token" });
+      await expect(viaGh.remoteBranchExists(project({ httpUrl: `http://127.0.0.1:${port}/acme/p.git` }), "main")).rejects.toThrow();
+    } finally {
+      server.close();
+    }
+    expect(auths.length).toBeGreaterThan(0);
+    expect(auths.every((a) => a === `Basic ${Buffer.from("x-access-token:gho_token").toString("base64")}`)).toBe(true);
+  });
 });

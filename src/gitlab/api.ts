@@ -13,6 +13,7 @@ import type {
   Issue,
   IssueSummary,
   Job,
+  MrPatch,
   MrRef,
   MrSummary,
   MrThread,
@@ -211,9 +212,9 @@ const MAX_DOWNSTREAM_DEPTH = 2;
 export function createGitLabApi(
   config: Config,
   deps: HttpDeps = {},
-  token: string | TokenProvider = glabToken(hostOf(config.gitlab.url)),
+  token: string | TokenProvider = glabToken(hostOf(config.forge.url)),
 ): GitLabApiImpl {
-  return new GitLabApiImpl(new GitLabRest(config.gitlab.url, token, deps));
+  return new GitLabApiImpl(new GitLabRest(config.forge.url, token, deps));
 }
 
 export class GitLabApiImpl implements GitLabApi {
@@ -447,11 +448,11 @@ export class GitLabApiImpl implements GitLabApi {
     }
   }
 
-  async updateMr(projectId: number, mrIid: number, patch: { title?: string; description?: string; assigneeIds?: number[] }): Promise<void> {
+  async updateMr(projectId: number, mrIid: number, patch: MrPatch): Promise<void> {
     const body: Record<string, unknown> = {};
     if (patch.title !== undefined) body.title = patch.title;
     if (patch.description !== undefined) body.description = patch.description;
-    if (patch.assigneeIds !== undefined) body.assignee_ids = patch.assigneeIds;
+    if (patch.assignees !== undefined) body.assignee_ids = patch.assignees.map((u) => u.id);
     if (Object.keys(body).length === 0) return;
     await this.rest.put(`/projects/${pid(projectId)}/merge_requests/${mrIid}`, body);
   }

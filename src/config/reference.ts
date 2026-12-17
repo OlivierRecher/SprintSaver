@@ -29,12 +29,13 @@ const EXAMPLE_PROJECT = {
 
 /** Config complète, valeurs par défaut et un projet d'exemple, chaque clé précédée de sa description. */
 export function defaultConfigYaml(): string {
-  const config = ConfigSchema.parse({ gitlab: { username: "ton-username", userId: 0 }, projects: [EXAMPLE_PROJECT] });
+  const config = ConfigSchema.parse({ forge: { kind: "gitlab", username: "ton-username", userId: 0 }, projects: [EXAMPLE_PROJECT] });
   const doc = new YAML.Document(config);
   annotate(doc, doc.contents, configJsonSchema() as JsonSchema);
   doc.commentBefore = [
     " Config de SprintSaver (~/.sprintsaver/config.yaml), générée par `sprintsaver config default`.",
-    " Toutes les clés ont une valeur par défaut, sauf gitlab et projects, écrits par `sprintsaver init`.",
+    " Toutes les clés ont une valeur par défaut, sauf forge et projects, écrits par `sprintsaver init`.",
+    " GitHub : forge.kind = github, forge.url = https://github.com (ou ton instance), path = owner/repo.",
     " Vérifier une config : sprintsaver config check. Autocomplétion : sprintsaver config schema.",
   ].join("\n");
   return doc.toString({ lineWidth: 0 });

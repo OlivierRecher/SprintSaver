@@ -9,14 +9,14 @@ export async function openMr(run: TicketRun): Promise<void> {
   const existing = await gitlab.findOpenMrForBranch(project.id, state.branch);
   let mr = existing;
   if (existing) {
-    await gitlab.updateMr(project.id, existing.iid, { description: mrDescription(state, true) });
+    await gitlab.updateMr(project.id, existing.iid, { description: mrDescription(state, true, undefined, undefined, run.terms) });
   } else {
     mr = await gitlab.createDraftMr({
       projectId: project.id,
       sourceBranch: state.branch,
       targetBranch: project.defaultBranch,
       title: mrTitle(state.title, run.iid),
-      description: mrDescription(state, true),
+      description: mrDescription(state, true, undefined, undefined, run.terms),
     });
   }
   if (!mr) throw new Error("création de la MR impossible");

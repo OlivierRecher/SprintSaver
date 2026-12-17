@@ -4,7 +4,7 @@
 
 ## En une phrase
 
-Du code **déterministe** (statuts, boucles, plafonds, git, GitLab) pilote des **sessions Claude**, une par phase, guidées par des skills. Seul ce code écrit sur GitLab et pousse : les sessions modifient le worktree, rien de plus.
+Du code **déterministe** (statuts, boucles, plafonds, git, forge GitLab ou GitHub) pilote des **sessions Claude**, une par phase, guidées par des skills. Seul ce code écrit sur la forge et pousse : les sessions modifient le worktree, rien de plus.
 
 ## Les couches
 
@@ -14,7 +14,7 @@ flowchart TD
   APP --> ENGINE["engine/ : moteur d'un ticket"]
   ENGINE -->|interfaces de contracts.ts| PORTS
   subgraph PORTS["Implémentations"]
-    GITLAB["gitlab/ : API REST et GraphQL"]
+    GITLAB["gitlab/ et github/ : API REST et GraphQL de la forge"]
     GIT["git/ : clones, worktrees, rebase"]
     AGENT["agent/ : sessions Claude, skills, garde-fou"]
     STATE["state/ : état JSON, runs, verrou"]
@@ -24,6 +24,7 @@ flowchart TD
 ```
 
 - **`contracts.ts`** est la frontière : le moteur ne connaît que ces interfaces. Les tests branchent des doubles en mémoire (`tests/helpers/fakes.ts`) ; `app.ts` branche les vraies implémentations.
+- **La forge** (ADR amendement 12) : le port `GitLabApi` de `contracts.ts` a deux implémentations, `gitlab/api.ts` et `github/api.ts` (CI GitHub Actions dans `github/actions.ts`). `forge/` porte ce qui leur est commun : client HTTP (`http.ts` : retry, jeton relu sur un 401), lecture du jeton par la CLI (`auth.ts`), choix de la forge (`connect.ts` : glab ou gh, client, utilisateur Basic de git) et découverte pour `init` et `doctor` (`discovery.ts`). Le nom `GitLabApi` et le champ `deps.gitlab` désignent la forge, quelle qu'elle soit.
 - **`domain/`** ne fait aucune entrée-sortie : rendu des commentaires et de la MR, cases à cocher, commandes `/saver`. C'est là que vivent les textes visibles (en français).
 
 ## Le moteur d'un ticket
@@ -62,7 +63,8 @@ Hors de la table : `block.ts` (blocage, appelé sur toute erreur), `retro.ts` (f
 | changer la méthode d'une session | `skills/phases/<phase>/SKILL.md` |
 | changer ce qu'une session reçoit | `src/phases/prompts.ts` |
 | changer ce qu'une session rend | `src/phases/schemas.ts` |
-| changer un texte posté sur GitLab | `src/domain/comments.ts`, `mr-description.ts`, `status-note.ts` |
+| changer un texte posté sur la forge | `src/domain/comments.ts`, `mr-description.ts`, `status-note.ts` (« MR » ou « PR » : `forge-terms.ts`) |
+| changer un appel à la forge | `src/gitlab/api.ts` ou `src/github/api.ts` (même port, `contracts.ts`) |
 | changer l'enchaînement ou une boucle | `src/engine/steps/` |
 | ajouter un réglage | `src/config/schema.ts` (valeur par défaut obligatoire) |
 | ajouter une commande `/saver` | `src/domain/commands.ts` (parseur) puis `src/engine/commands.ts` |

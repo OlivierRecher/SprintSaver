@@ -92,10 +92,12 @@ export function ciImages(yaml: string): string[] {
 export function initTools(deps: InitToolsDeps, state: InitToolsState) {
   const say = deps.say ?? (() => {});
   const { info } = deps;
+  const github = info.forge === "github";
+  const forge = github ? "GitHub" : "GitLab";
 
   const getProjectInfo = tool(
     "get_project_info",
-    `Infos du projet GitLab ${info.pathWithNamespace} : chemin, branche par défaut, URL, nom court proposé, noms déjà pris, label déclencheur, et config SprintSaver actuelle du projet s'il en a une.`,
+    `Infos du projet ${forge} ${info.pathWithNamespace} : chemin, branche par défaut, URL, nom court proposé, noms déjà pris, label déclencheur, et config SprintSaver actuelle du projet s'il en a une.`,
     {},
     async () =>
       guarded("get_project_info", async () => {
@@ -119,7 +121,9 @@ export function initTools(deps: InitToolsDeps, state: InitToolsState) {
 
   const listLabels = tool(
     "list_labels",
-    `Labels du projet ${info.pathWithNamespace}, y compris ceux des groupes parents.`,
+    github
+      ? `Labels du dépôt ${info.pathWithNamespace}.`
+      : `Labels du projet ${info.pathWithNamespace}, y compris ceux des groupes parents.`,
     {},
     async () =>
       guarded("list_labels", async () => {
@@ -131,7 +135,9 @@ export function initTools(deps: InitToolsDeps, state: InitToolsState) {
 
   const listStatuses = tool(
     "list_native_statuses",
-    "Statuts natifs des work items disponibles sur le projet (champ Status de GitLab), avec leur id global.",
+    github
+      ? "Statuts natifs des tickets : GitHub n'en a pas, la liste est vide et les rôles passent par des labels."
+      : "Statuts natifs des work items disponibles sur le projet (champ Status de GitLab), avec leur id global.",
     {},
     async () =>
       guarded("list_native_statuses", async () => {
@@ -139,7 +145,9 @@ export function initTools(deps: InitToolsDeps, state: InitToolsState) {
         return text(
           statuses.length
             ? statuses.map((s) => `${s.id} — ${s.name}`).join("\n")
-            : "Aucun statut natif disponible (instance ou tier sans statut des work items) : utilise des labels.",
+            : github
+              ? "Aucun statut natif sur GitHub : utilise des labels."
+              : "Aucun statut natif disponible (instance ou tier sans statut des work items) : utilise des labels.",
         );
       }),
     { annotations: { ...READ_ONLY, openWorldHint: true, title: "Statuts natifs" } },
@@ -147,14 +155,30 @@ export function initTools(deps: InitToolsDeps, state: InitToolsState) {
 
   const analyseCi = tool(
     "analyse_ci",
-    `Config CI de ${info.pathWithNamespace} sur ${info.defaultBranch} (includes développés quand GitLab le permet), avec les images utilisées et le type de pipeline déclenché par une MR.`,
+    github
+      ? `Workflows GitHub Actions de ${info.pathWithNamespace} sur ${info.defaultBranch} (.github/workflows/*.yml concaténés), avec les images utilisées.`
+      : `Config CI de ${info.pathWithNamespace} sur ${info.defaultBranch} (includes développés quand GitLab le permet), avec les images utilisées et le type de pipeline déclenché par une MR.`,
     {},
     async () =>
       guarded("analyse_ci", async () => {
         const ci = await deps.ciConfig();
-        if (ci.source === "none") return text("Pas de CI (.gitlab-ci.yml absent) : ciSource = branch.");
+        if (ci.source === "none") {
+          return text(
+            github ? "Pas de CI (aucun workflow dans .github/workflows)." : "Pas de CI (.gitlab-ci.yml absent) : ciSource = branch.",
+          );
+        }
         const images = ciImages(ci.yaml);
         const yaml = ci.yaml.length > CI_MAX_CHARS ? `${ci.yaml.slice(0, CI_MAX_CHARS)}\n… (tronqué)` : ci.yaml;
+        if (github) {
+          return text(
+            [
+              "Source : workflows GitHub Actions (tous les workflows du commit poussé sont suivis ; ciSource sans effet)",
+              `Images : ${images.length ? images.join(", ") : "aucune déclarée"}`,
+              "",
+              yaml,
+            ].join("\n"),
+          );
+        }
         return text(
           [
             `Source : ${ci.source === "merged" ? "config fusionnée par GitLab (includes développés)" : ".gitlab-ci.yml brut (includes non développés)"}`,
@@ -303,7 +327,7 @@ export function createInitServer(deps: InitToolsDeps, state: InitToolsState): Mc
   return createSdkMcpServer({
     name: INIT_MCP_SERVER_NAME,
     version: "1.0.0",
-    instructions: `Données du projet GitLab ${deps.info.pathWithNamespace} et de la machine, pour proposer sa config SprintSaver. Aucune écriture sur GitLab n'est possible.`,
+    instructions: `Données du projet ${deps.info.forge === "github" ? "GitHub" : "GitLab"} ${deps.info.pathWithNamespace} et de la machine, pour proposer sa config SprintSaver. Aucune écriture sur la forge n'est possible.`,
     tools: initTools(deps, state),
   });
 }

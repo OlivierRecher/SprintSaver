@@ -14,7 +14,10 @@ import {
   typeLabelEditChoices,
   type InitDeps,
   type Prompter,
+  ensureForgeConnection,
   ensureGlabConnection,
+  editableFields,
+  forgeKindFromUrl,
   statusChoices,
   typeLabelChoices,
   reservedProjectNames,
@@ -22,10 +25,12 @@ import {
   suggestProjectName,
   validateProjectName,
 } from "../../src/cli/init.js";
-import { createGitLabRest } from "../../src/gitlab/rest.js";
+import { createForgeDiscovery } from "../../src/forge/discovery.js";
 import { fakeFetch, type FakeRoute } from "../helpers/fake-fetch.js";
 import { CallLog, FakeGit, makeAgentProposal, makeProject } from "../helpers/fakes.js";
 import { GlabAuthError, type ExecFn } from "../../src/gitlab/glab-auth.js";
+import { GhAuthError } from "../../src/github/gh-auth.js";
+import { forgeCli } from "../../src/forge/connect.js";
 
 function prior(id: number, name: string): ProjectConfig {
   return ProjectConfigSchema.parse({
@@ -73,7 +78,11 @@ describe("jeton de projet dans init (ADR, amendement 1)", () => {
           req.query.get("username") === "olivier" ? { json: [{ id: 5, username: "olivier", name: "Olivier" }] } : { json: [] },
       },
     ]);
-    const rest = createGitLabRest("https://gitlab.example.com", "glpat-bot", { fetch: ff.fetch, sleep: async () => {}, retryDelayMs: 1 });
+    const rest = createForgeDiscovery("gitlab", "https://gitlab.example.com", "glpat-bot", {
+      fetch: ff.fetch,
+      sleep: async () => {},
+      retryDelayMs: 1,
+    });
     const answers = ["olivir", "@olivier"];
     const defaults: (string | undefined)[] = [];
     const said: string[] = [];
@@ -95,7 +104,11 @@ describe("jeton de projet dans init (ADR, amendement 1)", () => {
 describe("resolveHumanUser : recherche d'utilisateurs refusée", () => {
   it("demande l'id directement au lieu d'échouer", async () => {
     const ff = fakeFetch([{ path: "/users", respond: { status: 404, json: {} } }]);
-    const rest = createGitLabRest("https://gitlab.example.com", "t", { fetch: ff.fetch, sleep: async () => {}, retryDelayMs: 1 });
+    const rest = createForgeDiscovery("gitlab", "https://gitlab.example.com", "t", {
+      fetch: ff.fetch,
+      sleep: async () => {},
+      retryDelayMs: 1,
+    });
     const said: string[] = [];
     const user = await resolveHumanUser(
       rest,
@@ -168,6 +181,40 @@ describe("connexion glab dans init (ADR, amendement 2)", () => {
       say: quiet,
     }).catch((e: unknown) => e);
     expect((err as Error).message).toMatch(/glab auth login --hostname gitlab\.example\.com/);
+  });
+});
+
+describe("connexion gh dans init (ADR, amendement 12)", () => {
+  const quiet = () => {};
+  const gh =
+    (state: { installed: boolean; loggedIn: boolean }): ExecFn =>
+    async (_cmd, args) => {
+      if (!state.installed) return { code: 127, stdout: "", stderr: "" };
+      if (args[0] === "--version") return { code: 0, stdout: "gh version 2.80.0\n", stderr: "" };
+      return state.loggedIn ? { code: 0, stdout: "gho_from_gh\n", stderr: "" } : { code: 1, stdout: "", stderr: "no oauth token" };
+    };
+
+  it("gh absent : erreur qui dit comment l'installer et se connecter", async () => {
+    const err = await ensureForgeConnection(forgeCli("github"), "github.com", {
+      exec: gh({ installed: false, loggedIn: false }),
+      say: quiet,
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GhAuthError);
+    expect((err as Error).message).toMatch(/brew install gh.*gh auth login --hostname github\.com --scopes workflow/);
+  });
+
+  it("gh non connecté : propose gh auth login, puis relit la connexion", async () => {
+    const state = { installed: true, loggedIn: false };
+    const provider = await ensureForgeConnection(forgeCli("github"), "github.com", {
+      exec: gh(state),
+      confirmLogin: async () => true,
+      login: async () => {
+        state.loggedIn = true;
+        return true;
+      },
+      say: quiet,
+    });
+    expect(await provider.get()).toBe("gho_from_gh");
   });
 });
 
@@ -361,7 +408,7 @@ describe("runInit avec l'agent de configuration", () => {
       log,
       deps: {
         say: (s) => said.push(s),
-        glabExec: glab,
+        cliExec: glab,
         makeGitOps: () => git,
         claudeExecutable: "/bin/claude",
         checkoutRoots: [roots],
@@ -418,7 +465,7 @@ describe("runInit avec l'agent de configuration", () => {
     expect(ff.calls.filter((c) => c.method === "POST" && c.path !== "/api/graphql")).toEqual([]);
     expect(existsSync(configPath)).toBe(false);
     const written = ConfigSchema.parse(YAML.parse(await readFile(output, "utf8")));
-    expect(written.gitlab).toEqual({ url: "https://gitlab.example.com", username: "olivier", userId: 42 });
+    expect(written.forge).toEqual({ kind: "gitlab", url: "https://gitlab.example.com", username: "olivier", userId: 42 });
     expect(written.git).toEqual({ authorName: "Olivier", authorEmail: "olivier@example.com" });
     expect(written.projects).toHaveLength(1);
     expect(written.projects[0]).toMatchObject({
@@ -470,7 +517,7 @@ describe("runInit avec l'agent de configuration", () => {
       configPath,
       YAML.stringify(
         ConfigSchema.parse({
-          gitlab: { url: "https://gitlab.example.com", username: "olivier", userId: 42 },
+          forge: { url: "https://gitlab.example.com", username: "olivier", userId: 42 },
           git: { authorName: "O. R.", authorEmail: "or@example.com" },
           projects: [other],
         }),
@@ -563,6 +610,125 @@ describe("runInit avec l'agent de configuration", () => {
     expect(cfg.projects[0]).toMatchObject({ setupCommand: "npm ci --ignore-scripts", testCommand: "npm test" });
   });
 
+  describe("sur GitHub (ADR, amendement 12)", () => {
+    const repo = {
+      id: 7,
+      name: "shop",
+      full_name: "acme/shop",
+      clone_url: "https://github.com/acme/shop.git",
+      html_url: "https://github.com/acme/shop",
+      default_branch: "main",
+      permissions: { push: true },
+    };
+    const gh: ExecFn = async (_cmd, args) =>
+      args[0] === "--version"
+        ? { code: 0, stdout: "gh version 2.80.0 (2026-11-01)\n", stderr: "" }
+        : { code: 0, stdout: "gho_test_token\n", stderr: "" };
+
+    function github() {
+      return fakeFetch([
+        { path: "/user", respond: { json: { id: 42, login: "olivier", name: "Olivier", email: "olivier@example.com" } } },
+        { path: "/repos/acme/shop", respond: { json: repo } },
+        { path: "/repositories/7", respond: { json: repo } },
+        { path: "/repos/acme/shop/labels", respond: { json: [{ name: "bug", color: "d73a4a" }] } },
+        { method: "POST", path: "/repos/acme/shop/labels", respond: { status: 201, json: {} } },
+        {
+          path: "/repos/acme/shop/contents",
+          respond: {
+            json: [
+              { name: "package.json", path: "package.json", type: "file" },
+              { name: "package-lock.json", path: "package-lock.json", type: "file" },
+              { name: ".github", path: ".github", type: "dir" },
+            ],
+          },
+        },
+        { path: "/repos/acme/shop/contents/package.json", respond: { text: JSON.stringify({ scripts: { test: "vitest run" } }) } },
+        {
+          path: "/repos/acme/shop/contents/.github/workflows",
+          respond: { json: [{ name: "ci.yml", path: ".github/workflows/ci.yml", type: "file" }] },
+        },
+        { path: "/repos/acme/shop/contents/.github/workflows/ci.yml", respond: { text: "on: push\njobs: {}\n" } },
+      ]);
+    }
+    const noAgent = () => {
+      throw new Error("claude introuvable");
+    };
+
+    it("--yes --dry-run : forge déduite de l'URL, connexion gh, config forge github, aucune écriture", async () => {
+      const ff = github();
+      const d = deps({ fetch: ff.fetch, cliExec: gh, queryFn: noAgent });
+      const output = join(home, "out.yaml");
+      const configPath = join(home, "ss", "config.yaml");
+      await runInit({ yes: true, dryRun: true, projects: ["https://github.com/acme/shop/issues/3"], output, configPath }, d.deps);
+
+      expect(ff.calls.filter((c) => c.method !== "GET")).toEqual([]);
+      expect(existsSync(configPath)).toBe(false);
+      const written = ConfigSchema.parse(YAML.parse(await readFile(output, "utf8")));
+      expect(written.forge).toEqual({ kind: "github", url: "https://github.com", username: "olivier", userId: 42 });
+      expect(written.git).toEqual({ authorName: "Olivier", authorEmail: "olivier@example.com" });
+      expect(written.projects[0]).toMatchObject({
+        name: "shop",
+        id: 7,
+        path: "acme/shop",
+        httpUrl: "https://github.com/acme/shop.git",
+        testCommand: "npm test",
+        status: { inProgress: { kind: "label", name: "sprintsaver::en-cours" } },
+      });
+      // Le jeton gh part en Bearer vers l'API, jamais ailleurs.
+      expect(ff.calls.every((c) => c.headers.Authorization === "Bearer gho_test_token")).toBe(true);
+      const text = d.said.join("\n");
+      expect(text).toContain("Mode --dry-run : rien n'est écrit sur GitHub");
+      expect(text).toContain("Connexion gh trouvée pour github.com (gh version 2.80.0");
+      expect(text).toContain("gh est connecté en tant que Olivier (@olivier).");
+      expect(text).toContain("CI : workflows GitHub Actions présents");
+      expect(text).toContain("Pipeline surveillé   : workflows GitHub Actions du commit poussé");
+      expect(text).toContain("GitHub : https://github.com via gh — PR assignées à @olivier");
+      expect(text).toMatch(/Labels qui seraient créés sur acme\/shop : .*sprintsaver::en-cours.*auto::ready/);
+    });
+
+    it("--yes : labels créés sur le dépôt (couleur sans #), config écrite ; une config GitLab existante ne garde pas ses projets", async () => {
+      const ff = github();
+      const d = deps({ fetch: ff.fetch, cliExec: gh, queryFn: noAgent });
+      const configPath = join(home, "ss", "config.yaml");
+      await mkdir(join(home, "ss"), { recursive: true });
+      const old = makeProject({ name: "api", id: 9, path: "team/api", httpUrl: "https://gitlab.example.com/team/api.git" });
+      await writeFile(
+        configPath,
+        YAML.stringify(
+          ConfigSchema.parse({ forge: { url: "https://gitlab.example.com", username: "olivier", userId: 1 }, projects: [old] }),
+        ),
+      );
+      await runInit({ yes: true, forge: "github", projects: ["acme/shop"], configPath }, d.deps);
+
+      const posts = ff.calls.filter((c) => c.method === "POST").map((c) => c.body as { name: string; color: string });
+      expect(posts.map((p) => p.name)).toContain("auto::ready");
+      expect(posts.every((p) => /^[0-9a-f]{6}$/i.test(p.color))).toBe(true);
+      const cfg = ConfigSchema.parse(YAML.parse(await readFile(configPath, "utf8")));
+      expect(cfg.forge.kind).toBe("github");
+      expect(cfg.projects.map((p) => p.path)).toEqual(["acme/shop"]);
+    });
+
+    it("sans URL ni config, en interactif : la forge est demandée", async () => {
+      const ff = github();
+      const d = deps({ fetch: ff.fetch, cliExec: gh, queryFn: noAgent });
+      const s = scripted([
+        ["Forge des tickets", "github"],
+        ["Projets à surveiller", [7]],
+        ["Config de acme/shop", "abort"],
+      ]);
+      ff.routes.unshift({ path: "/user/repos", respond: { json: [repo, { ...repo, id: 8, full_name: "acme/old", archived: true }] } });
+      await runInit({ configPath: join(home, "ss", "config.yaml") }, { ...d.deps, prompter: s.prompter });
+      expect(s.answers).toEqual([]);
+      expect(s.asked).toContain(
+        "Adresse de GitHub (https://github.com, ou ton instance GitHub Enterprise ; une URL de dépôt est aussi acceptée)",
+      );
+      // Questions champ par champ du repli : pas de source de pipeline sur GitHub.
+      expect(s.asked.some((q) => q.startsWith("Commande de test"))).toBe(true);
+      expect(s.asked.some((q) => q.startsWith("Pipeline à surveiller"))).toBe(false);
+      expect(d.said.join("\n")).toContain("Init annulé : rien n'a été écrit, ni sur GitHub ni dans la config.");
+    });
+  });
+
   it("erreurs d'usage : --yes sans projet ni config, --output égal à la config en --dry-run", async () => {
     const d = deps({ fetch: gitlab().fetch });
     await expect(runInit({ yes: true, configPath: join(home, "ss", "config.yaml") }, d.deps)).rejects.toThrow(/--project/);
@@ -577,6 +743,28 @@ describe("arguments et choix de init", () => {
     expect(normalizeProjectArg("https://gitlab.example.com/team/shop.git")).toBe("team/shop");
     expect(normalizeProjectArg("https://gitlab.example.com/team/sub/shop/-/issues/12")).toBe("team/sub/shop");
     expect(normalizeProjectArg("https://exemple.fr/gitlab/team/shop", "https://exemple.fr/gitlab")).toBe("team/shop");
+  });
+
+  it("normalizeProjectArg sur GitHub : owner/repo, même depuis une page du dépôt", () => {
+    expect(normalizeProjectArg("https://github.com/acme/shop.git", "https://github.com", "github")).toBe("acme/shop");
+    expect(normalizeProjectArg("https://github.com/acme/shop/pull/12/files", "https://github.com", "github")).toBe("acme/shop");
+    expect(normalizeProjectArg("acme/shop", "https://github.com", "github")).toBe("acme/shop");
+  });
+
+  it("forgeKindFromUrl : github.com et *.ghe.com, hôtes gitlab, sinon rien", () => {
+    expect(forgeKindFromUrl("https://github.com/acme/shop")).toBe("github");
+    expect(forgeKindFromUrl("https://api.github.com")).toBe("github");
+    expect(forgeKindFromUrl("https://acme.ghe.com/team/app")).toBe("github");
+    expect(forgeKindFromUrl("https://gitlab.com/g/p")).toBe("gitlab");
+    expect(forgeKindFromUrl("https://gitlab.mon-ecole.fr")).toBe("gitlab");
+    expect(forgeKindFromUrl("https://git.example.com")).toBeUndefined();
+    expect(forgeKindFromUrl("acme/shop")).toBeUndefined();
+    expect(forgeKindFromUrl(undefined)).toBeUndefined();
+  });
+
+  it("editableFields : pas de « Pipeline surveillé » sur GitHub", () => {
+    expect(editableFields("gitlab").map(([f]) => f)).toContain("ciSource");
+    expect(editableFields("github").map(([f]) => f)).not.toContain("ciSource");
   });
 
   it("typeLabelEditChoices : labels retenus cochés, labels à créer listés", () => {

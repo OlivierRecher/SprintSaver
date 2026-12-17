@@ -116,7 +116,7 @@ async function stateAt(phase: TicketState["phase"]): Promise<TicketState> {
 }
 
 describe("glab connecté avec un jeton de projet (ADR, amendements 1 et 2)", () => {
-  const human = { url: "https://gitlab.com", username: "olivier", userId: 5 };
+  const human = { kind: "gitlab" as const, url: "https://gitlab.com", username: "olivier", userId: 5 };
   const withBot = (h: Harness) => {
     let calls = 0;
     // Le jeton est celui du bot : GitLab le verrait comme utilisateur courant. Le moteur ne doit jamais s'en servir.
@@ -128,16 +128,16 @@ describe("glab connecté avec un jeton de projet (ADR, amendements 1 et 2)", () 
   };
 
   it("la MR est assignée à l'humain de la config, jamais au bot du jeton", async () => {
-    const h = harness({ config: { gitlab: human } });
+    const h = harness({ config: { forge: human } });
     const currentUserCalls = withBot(h);
     const state = await h.run();
     expect(state.phase).toBe("finalized");
-    expect(h.gitlab.mrUpdates.at(-1)!.patch.assigneeIds).toEqual([5]);
+    expect(h.gitlab.mrUpdates.at(-1)!.patch.assignees).toEqual([{ id: 5, username: "olivier" }]);
     expect(currentUserCalls()).toBe(0);
   });
 
   it("les mentions des commentaires visent l'humain, pas le bot", async () => {
-    const h = harness({ config: { gitlab: human } });
+    const h = harness({ config: { forge: human } });
     withBot(h);
     h.agent.on("analyse", () => ({
       type: "feature",
@@ -187,7 +187,7 @@ describe("parcours nominal", () => {
     before(h, "gitlab.updateMr:assignee=42", "gitlab.markMrReady");
     const final = h.gitlab.mrUpdates.at(-1)!;
     expect(final.patch.title).toBe("Total du panier (#12)");
-    expect(final.patch.assigneeIds).toEqual([42]);
+    expect(final.patch.assignees).toEqual([{ id: 42, username: "me" }]);
 
     // Cases prouvées cochées (0 et 1), la non testable reste décochée.
     before(h, "gitlab.markMrReady", "gitlab.updateIssueDescription");
@@ -1403,7 +1403,7 @@ describe("avant / après dans la MR (ADR, amendement 3)", () => {
     };
   }
 
-  const finalDescription = (h: Harness): string => h.gitlab.mrUpdates.find((u) => u.patch.assigneeIds)!.patch.description!;
+  const finalDescription = (h: Harness): string => h.gitlab.mrUpdates.find((u) => u.patch.assignees)!.patch.description!;
 
   it("changement d'API : diff avant/après dans la description, sans session de captures", async () => {
     const h = harness({ config: { retro: { enabled: false } } });
