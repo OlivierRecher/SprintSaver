@@ -1,4 +1,4 @@
-import { staticToken, type TokenProvider } from "../gitlab/glab-auth.js";
+import { staticToken, type TokenProvider } from "../forge/auth.js";
 import { constants as fsConstants } from "node:fs";
 import { appendFile, copyFile, lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -36,8 +36,10 @@ export class GitError extends Error {
 }
 
 export interface GitOpsOptions {
-  /** Jeton envoyé aux remotes HTTPS : la connexion glab en production (ADR, amendement 2), une chaîne en test. */
+  /** Jeton envoyé aux remotes HTTPS : la connexion glab ou gh en production (ADR, amendements 2 et 12), une chaîne en test. */
   token: string | TokenProvider;
+  /** Utilisateur de l'authentification Basic : `oauth2` pour GitLab (défaut), `x-access-token` pour GitHub. */
+  basicUser?: string;
   authorName?: string;
   authorEmail?: string;
 }
@@ -68,11 +70,12 @@ export function createGitOps(opts: GitOpsOptions): GitOps {
    * ni dans .git/config.
    */
   const tokens: TokenProvider = typeof opts.token === "string" ? staticToken(opts.token) : opts.token;
+  const basicUser = opts.basicUser ?? "oauth2";
 
   function authEnv(token: string): Record<string, string> {
     if (!token) return {};
     const base = Number.parseInt(process.env.GIT_CONFIG_COUNT ?? "0", 10) || 0;
-    const header = `Authorization: Basic ${Buffer.from(`oauth2:${token}`).toString("base64")}`;
+    const header = `Authorization: Basic ${Buffer.from(`${basicUser}:${token}`).toString("base64")}`;
     return {
       GIT_CONFIG_COUNT: String(base + 1),
       [`GIT_CONFIG_KEY_${base}`]: "http.extraHeader",

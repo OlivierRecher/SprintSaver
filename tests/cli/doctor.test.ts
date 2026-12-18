@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   checkClaudeInChrome,
   checkCustomizations,
-  checkGitLabConnection,
+  checkForgeConnection,
   chromeNativeHostDirs,
   parseGitVersion,
 } from "../../src/cli/doctor.js";
 import { GlabAuthError, staticToken, type TokenProvider } from "../../src/gitlab/glab-auth.js";
 import { ConfigSchema } from "../../src/config/schema.js";
-import { createGitLabRest } from "../../src/gitlab/rest.js";
+import { createForgeDiscovery } from "../../src/forge/discovery.js";
 import { fakeFetch, type FakeRoute } from "../helpers/fake-fetch.js";
 
 describe("parseGitVersion", () => {
@@ -19,7 +19,7 @@ describe("parseGitVersion", () => {
   });
 });
 
-describe("checkGitLabConnection (ADR, amendements 1 et 2)", () => {
+describe("checkForgeConnection sur GitLab (ADR, amendements 1 et 2)", () => {
   const status = { mode: "labels", inProgress: "a", inReview: "b", blocked: "c" };
   const projectCfg = (id: number, name: string) => ({
     name,
@@ -29,7 +29,7 @@ describe("checkGitLabConnection (ADR, amendements 1 et 2)", () => {
     status,
   });
   const config = (projects: object[]) =>
-    ConfigSchema.parse({ gitlab: { url: "https://gitlab.example.com", username: "olivier", userId: 5 }, projects });
+    ConfigSchema.parse({ forge: { url: "https://gitlab.example.com", username: "olivier", userId: 5 }, projects });
 
   function run(
     cfg: ReturnType<typeof config>,
@@ -37,8 +37,8 @@ describe("checkGitLabConnection (ADR, amendements 1 et 2)", () => {
     token: TokenProvider = staticToken("glab-tok", "connexion glab (gitlab.example.com)"),
   ) {
     const ff = fakeFetch(routes);
-    return checkGitLabConnection(cfg, token, (t) =>
-      createGitLabRest("https://gitlab.example.com", t, { fetch: ff.fetch, sleep: async () => {}, retryDelayMs: 1 }),
+    return checkForgeConnection(cfg, token, (t) =>
+      createForgeDiscovery("gitlab", "https://gitlab.example.com", t, { fetch: ff.fetch, sleep: async () => {}, retryDelayMs: 1 }),
     );
   }
 
@@ -95,8 +95,81 @@ describe("checkGitLabConnection (ADR, amendements 1 et 2)", () => {
   });
 });
 
+describe("checkForgeConnection sur GitHub (ADR, amendement 12)", () => {
+  const projectCfg = (id: number, name: string) => ({
+    name,
+    id,
+    path: `acme/${name}`,
+    httpUrl: `https://github.com/acme/${name}.git`,
+    status: { mode: "labels", inProgress: "a", inReview: "b", blocked: "c" },
+  });
+  const config = (projects: object[]) => ConfigSchema.parse({ forge: { kind: "github", username: "olivier", userId: 5 }, projects });
+
+  function run(cfg: ReturnType<typeof config>, routes: FakeRoute[]) {
+    const ff = fakeFetch(routes);
+    return checkForgeConnection(cfg, staticToken("gho_test", "connexion gh (github.com)"), (t) =>
+      createForgeDiscovery("github", "https://github.com", t, { fetch: ff.fetch, sleep: async () => {}, retryDelayMs: 1 }),
+    );
+  }
+  const repo = (id: number, permissions: object = { push: true }) => ({
+    id,
+    name: `r${id}`,
+    full_name: `acme/r${id}`,
+    clone_url: `https://github.com/acme/r${id}.git`,
+    html_url: `https://github.com/acme/r${id}`,
+    default_branch: "main",
+    permissions,
+  });
+
+  it("scopes repo et workflow, droit de pousser : tout est vert", async () => {
+    const lines = await run(config([projectCfg(1, "app")]), [
+      { path: "/user", respond: { json: { id: 5, login: "olivier", name: "O" } } },
+      { path: "/repositories/1", respond: { json: repo(1), headers: { "x-oauth-scopes": "gist, read:org, repo, workflow" } } },
+    ]);
+    expect(lines).toEqual([
+      { level: "ok", msg: "connexion gh (github.com) : connecté" },
+      { level: "ok", msg: "gh est connecté en tant que @olivier" },
+      { level: "ok", msg: "app : dépôt accessible, scopes « repo » et « workflow » présents" },
+    ]);
+  });
+
+  it("scope workflow absent : avertissement ; repo absent, pas de droit de pousser, dépôt inaccessible : échec", async () => {
+    const lines = await run(config([projectCfg(1, "app"), projectCfg(2, "web"), projectCfg(3, "doc"), projectCfg(4, "api")]), [
+      { path: "/user", respond: { json: { id: 5, login: "olivier" } } },
+      { path: "/repositories/1", respond: { json: repo(1), headers: { "x-oauth-scopes": "repo" } } },
+      { path: "/repositories/2", respond: { json: repo(2), headers: { "x-oauth-scopes": "read:org" } } },
+      { path: "/repositories/3", respond: { json: repo(3, { push: false, pull: true }), headers: { "x-oauth-scopes": "repo, workflow" } } },
+    ]);
+    expect(lines.slice(2).map((l) => l.level)).toEqual(["warn", "fail", "fail", "fail"]);
+    expect(lines[2]?.msg).toMatch(/app : .*scope « workflow » absent.*gh auth refresh -s workflow/);
+    expect(lines[3]?.msg).toMatch(/web : le jeton gh n'a pas le scope « repo » \(scopes : read:org\)/);
+    expect(lines[4]?.msg).toMatch(/doc : le compte gh ne peut pas pousser sur acme\/doc/);
+    expect(lines[5]?.msg).toMatch(/api : dépôt acme\/api inaccessible avec la connexion gh \(HTTP 404\)/);
+  });
+
+  it("jeton à grain fin (pas d'en-tête de scopes) : avertissement ; jeton d'application : utilisateur non comparé", async () => {
+    const lines = await run(config([projectCfg(1, "app")]), [
+      { path: "/user", respond: { status: 403, json: { message: "Resource not accessible by integration" } } },
+      { path: "/repositories/1", respond: { json: repo(1) } },
+    ]);
+    expect(lines[1]).toEqual({
+      level: "ok",
+      msg: "gh utilise un jeton sans utilisateur (GitHub App) : utilisateur non comparé, PR assignées à @olivier",
+    });
+    expect(lines[2]).toMatchObject({ level: "warn", msg: expect.stringMatching(/scopes non vérifiables/) });
+  });
+
+  it("jeton refusé : un seul échec explicite après la connexion", async () => {
+    const lines = await run(config([projectCfg(1, "app")]), [
+      { path: "/user", respond: { status: 401, json: { message: "Bad credentials" } } },
+    ]);
+    expect(lines.at(-1)).toEqual({ level: "fail", msg: expect.stringMatching(/Jeton GitHub refusé.*gh auth login/) });
+    expect(lines).toHaveLength(2);
+  });
+});
+
 describe("checkClaudeInChrome (ADR, amendement 4)", () => {
-  const cfg = (chrome: Record<string, unknown> = {}) => ConfigSchema.parse({ gitlab: { username: "o", userId: 1 }, chrome });
+  const cfg = (chrome: Record<string, unknown> = {}) => ConfigSchema.parse({ forge: { username: "o", userId: 1 }, chrome });
   const HOME = "/Users/dev";
   const manifest = `${chromeNativeHostDirs(HOME)[0]}/com.anthropic.claude_code_browser_extension.json`;
 

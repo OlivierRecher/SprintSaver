@@ -1,8 +1,7 @@
 /** Point de composition : seul module qui importe les implémentations concrètes. */
 import type { AgentRunner, CommandStore, GitLabApi, GitOps, RunRecorder, StateStore } from "./contracts.js";
 import type { Config } from "./config/schema.js";
-import { createGitLabApi } from "./gitlab/api.js";
-import { glabToken, hostOf } from "./gitlab/glab-auth.js";
+import { createForgeApi, forgeToken, gitBasicUser } from "./forge/connect.js";
 import { createGitOps } from "./git/gitops.js";
 import { createStateStore } from "./state/store.js";
 import { createCommandStore } from "./state/commands.js";
@@ -30,10 +29,12 @@ export interface App {
 }
 
 export function buildApp(config: Config): App {
-  const token = glabToken(hostOf(config.gitlab.url));
-  const gitlab = createGitLabApi(config, {}, token);
+  // Connexion de glab ou de gh selon la forge (ADR, amendements 2 et 12) ; le client garde le nom `gitlab` du port.
+  const token = forgeToken(config.forge);
+  const gitlab = createForgeApi(config, token);
   const git = createGitOps({
     token,
+    basicUser: gitBasicUser(config.forge.kind),
     authorName: config.git.authorName,
     authorEmail: config.git.authorEmail,
   });

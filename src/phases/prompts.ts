@@ -177,7 +177,7 @@ export function ticketBlock(ticket: TicketContext): string {
   out.push(`URL : ${issue.webUrl}`);
   out.push(`Auteur : @${issue.authorUsername}`);
   if (issue.labels.length > 0) out.push(`Labels : ${issue.labels.join(", ")}`);
-  out.push(`Type GitLab : ${issue.issueType}`);
+  out.push(`Type du ticket sur la forge : ${issue.issueType}`);
   out.push("", "## Description", "", issue.description.trim() || "(vide)");
   if (ticket.guidance && ticket.guidance.length > 0) {
     out.push(

@@ -100,11 +100,11 @@ export const ProjectConfigSchema = z.object({
     .string()
     .regex(/^[a-z0-9][a-z0-9-_]*$/i)
     .describe("Clé courte du projet : chemins, `run <name>#<iid>`, skills/projects/<name>.md."),
-  /** Id numérique GitLab. */
-  id: z.number().int().describe("Id numérique GitLab du projet."),
-  /** path_with_namespace, ex. "groupe/sous-groupe/projet". */
-  path: z.string().describe("Chemin GitLab (groupe/projet)."),
-  /** URL de clone HTTPS (le jeton glab est passé en en-tête au moment du clone, jamais écrit). */
+  /** Id numérique du projet GitLab ou du dépôt GitHub. */
+  id: z.number().int().describe("Id numérique du projet GitLab ou du dépôt GitHub."),
+  /** path_with_namespace GitLab (« groupe/sous-groupe/projet ») ou dépôt GitHub (« owner/repo »). */
+  path: z.string().describe("Chemin du projet : groupe/projet (GitLab) ou owner/repo (GitHub)."),
+  /** URL de clone HTTPS (le jeton de glab ou gh est passé en en-tête au moment du clone, jamais écrit). */
   httpUrl: z.string().url().describe("URL de clone HTTPS."),
   defaultBranch: z.string().default("main").describe("Branche cible des MR."),
   stack: z.string().optional().describe("Pile technique, pour mémoire."),
@@ -112,8 +112,11 @@ export const ProjectConfigSchema = z.object({
   buildCommand: z.string().optional().describe("Compile le projet (donné aux sessions)."),
   testCommand: z.string().optional().describe("Lance les tests ; doit sortir en code 0 quand tout passe."),
   testMode: z.enum(["local", "ci-only"]).default("local").describe("local : tests sur le poste ; ci-only : la CI fait foi."),
-  /** Source du pipeline à surveiller après un push. */
-  ciSource: z.enum(["merge_request", "branch"]).default("merge_request").describe("Pipeline surveillé après un push."),
+  /** Source du pipeline à surveiller après un push (GitLab ; sur GitHub, tous les workflows du commit comptent). */
+  ciSource: z
+    .enum(["merge_request", "branch"])
+    .default("merge_request")
+    .describe("Pipeline surveillé après un push (GitLab). Sur GitHub, tous les workflows du commit sont suivis."),
   /**
    * Checkout local de l'utilisateur (ex. ~/code/projet) d'où copier les fichiers ignorés par git (.env…) et les
    * cowDirs. Défaut : le clone de référence ~/.sprintsaver/repos/<name>.
@@ -126,7 +129,9 @@ export const ProjectConfigSchema = z.object({
   worktreeInclude: z.array(z.string()).default([]).describe("Fichiers ignorés par git à copier dans chaque worktree (.env…)."),
   /** Dossiers lourds (ex. node_modules) clonés en copy-on-write depuis le clone de référence. */
   cowDirs: z.array(z.string()).default([]).describe("Dossiers lourds clonés en copy-on-write (node_modules…)."),
-  status: StatusMappingSchema.describe("Statut natif ou label pour « en cours », « livré en review », « bloqué »."),
+  status: StatusMappingSchema.describe(
+    "Statut natif (GitLab) ou label pour « en cours », « livré en review », « bloqué ». Sur GitHub : labels uniquement.",
+  ),
   /** Versions de toolchain exigées par le dépôt et comment les commandes les fixent (relevé par `init`). */
   toolchain: z.array(ToolchainRequirementSchema).optional().describe("Versions de toolchain relevées par init (documentation)."),
   typeLabels: z
@@ -138,26 +143,56 @@ export const ProjectConfigSchema = z.object({
 });
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;
 
+/** Forges supportées (ADR, amendement 12). Une config suit une seule forge. */
+export const FORGE_KINDS = ["gitlab", "github"] as const;
+export type ForgeKind = (typeof FORGE_KINDS)[number];
+
+export const DEFAULT_FORGE_URL: Record<ForgeKind, string> = {
+  gitlab: "https://gitlab.com",
+  github: "https://github.com",
+};
+
+/**
+ * Forge suivie et utilisateur de l'outil. Aucun jeton ici : la connexion est celle de la CLI de la forge (`glab auth
+ * login` pour GitLab, ADR amendement 2 ; `gh auth login` pour GitHub, amendement 12) pour l'hôte de `url`.
+ */
+export const ForgeSchema = z
+  .object({
+    kind: z.enum(FORGE_KINDS).default("gitlab").describe("gitlab ou github."),
+    url: z
+      .string()
+      .url()
+      .optional()
+      .describe("Instance (https://gitlab.com, https://github.com ou ton instance). Absent : celle de la forge."),
+    /** Utilisateur de l'outil : assignee des MR/PR (toujours l'humain, jamais le bot d'un jeton de projet). */
+    username: z.string().min(1).describe("Ton username sur la forge : les MR (ou PR) te sont assignées."),
+    userId: z.number().int().describe("Ton id utilisateur sur la forge."),
+  })
+  .transform((f) => ({ ...f, url: f.url ?? DEFAULT_FORGE_URL[f.kind] }));
+export type ForgeConfig = z.infer<typeof ForgeSchema>;
+
+/**
+ * Ancien format : section `gitlab` (url, username, userId, et un ancien `token` ignoré) → `forge` de type gitlab.
+ * Appliqué au chargement de la config ; la sauvegarde suivante écrit `forge`.
+ */
+export function migrateLegacyConfig(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  const { gitlab, ...rest } = raw as Record<string, unknown>;
+  if (gitlab === undefined || "forge" in rest) return raw;
+  if (!gitlab || typeof gitlab !== "object") return raw;
+  const { token: _token, ...account } = gitlab as Record<string, unknown>;
+  return { ...rest, forge: { kind: "gitlab", ...account } };
+}
+
 export const ConfigSchema = z.object({
-  /**
-   * Aucun jeton ici : la connexion est celle de glab (`glab auth login`) pour l'hôte de `url` (ADR, amendement 2).
-   * Un ancien champ `token` est ignoré au chargement et disparaît à la prochaine sauvegarde.
-   */
-  gitlab: z
-    .object({
-      url: z.string().url().default("https://gitlab.com").describe("Instance GitLab. La connexion est celle de glab : aucun jeton ici."),
-      /** Utilisateur de l'outil : assignee des MR (toujours l'humain, jamais le bot d'un jeton de projet). */
-      username: z.string().min(1).describe("Ton username GitLab : les MR te sont assignées."),
-      userId: z.number().int().describe("Ton id GitLab."),
-    })
-    .describe("Connexion GitLab (glab auth login)."),
+  forge: ForgeSchema.describe("Forge suivie (GitLab ou GitHub) et ton compte. La connexion est celle de glab ou gh : aucun jeton ici."),
   /** Identité git des commits (défaut : config git globale). */
   git: z
     .object({ authorName: z.string().optional(), authorEmail: z.string().optional() })
     .default({})
     .describe("Identité des commits. Absent : config git globale."),
   triggerLabel: z.string().default("auto::ready").describe("Label qui confie un ticket à SprintSaver."),
-  pollIntervalSec: z.number().int().positive().default(120).describe("Intervalle de `watch` entre deux lectures de GitLab."),
+  pollIntervalSec: z.number().int().positive().default(120).describe("Intervalle de `watch` entre deux lectures de la forge."),
   limits: z
     .object({
       testFix: z.number().int().positive().default(5).describe("Corrections après tests rouges, avant blocage."),
@@ -188,7 +223,7 @@ export const ConfigSchema = z.object({
     .describe("Rétro de fin de ticket : patch de skills proposé dans runs/<ticket>/retro.patch."),
   /**
    * Commandes `/saver` en commentaire de ticket ou de MR (ADR, amendement 8). L'utilisateur de l'outil
-   * (`gitlab.username`) est toujours autorisé ; `allowedUsers` ajoute d'autres comptes.
+   * (`forge.username`) est toujours autorisé ; `allowedUsers` ajoute d'autres comptes.
    */
   commands: z
     .object({

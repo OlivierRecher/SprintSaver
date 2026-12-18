@@ -32,8 +32,8 @@ export function formatStatus(r: StatusReport): string {
   out.push("", "Livrés récemment :");
   if (r.delivered.length === 0) out.push("  (aucun)");
   for (const s of r.delivered)
-    out.push(`  ${s.projectName}#${s.iid} — ${s.updatedAt.slice(0, 16).replace("T", " ")} — ${s.mrUrl ?? "(MR ?)"}`);
-  out.push("", "File d'attente GitLab :");
+    out.push(`  ${s.projectName}#${s.iid} — ${s.updatedAt.slice(0, 16).replace("T", " ")} — ${s.mrUrl ?? "(lien ?)"}`);
+  out.push("", "File d'attente :");
   if ("error" in r.queue) out.push(`  (indisponible : ${r.queue.error})`);
   else if (r.queue.length === 0) out.push("  (vide)");
   else for (const [i, q] of r.queue.entries()) out.push(`  ${i + 1}. ${q.project.name}#${q.iid} — ${q.title} (étiqueté ${q.labeledAt})`);

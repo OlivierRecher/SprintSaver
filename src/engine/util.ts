@@ -29,7 +29,10 @@ export function typeFromIssue(
   const has = (list: string[]) => list.some((l) => labels.has(l.toLowerCase()));
   if (has(project.typeLabels.bug)) return { type: "bug", source: "labels" };
   if (has(project.typeLabels.feature)) return { type: "feature", source: "labels" };
-  if (issue.issueType.toLowerCase() === "incident") return { type: "bug", source: "issue_type" };
+  // Type natif : incident (GitLab), Bug ou Feature (types d'issue GitHub).
+  const issueType = issue.issueType.toLowerCase();
+  if (issueType === "incident" || issueType === "bug") return { type: "bug", source: "issue_type" };
+  if (issueType === "feature") return { type: "feature", source: "issue_type" };
   return null;
 }
 

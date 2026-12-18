@@ -64,6 +64,18 @@ export interface QueuedIssue {
   labeledAt: string;
 }
 
+/** Utilisateur de la forge désigné par la config (assignee des MR). */
+export interface ForgeUserRef {
+  id: number;
+  username: string;
+}
+
+export interface MrPatch {
+  title?: string;
+  description?: string;
+  assignees?: ForgeUserRef[];
+}
+
 export interface MrRef {
   iid: number;
   webUrl: string;
@@ -167,7 +179,8 @@ export interface GitLabApi {
     title: string;
     description: string;
   }): Promise<MrRef>;
-  updateMr(projectId: number, mrIid: number, patch: { title?: string; description?: string; assigneeIds?: number[] }): Promise<void>;
+  /** `assignees` remplace les assignés : par id sur GitLab, par username sur GitHub. */
+  updateMr(projectId: number, mrIid: number, patch: MrPatch): Promise<void>;
   /** Retire le préfixe Draft du titre. */
   markMrReady(projectId: number, mrIid: number): Promise<void>;
   /**

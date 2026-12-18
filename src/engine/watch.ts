@@ -128,7 +128,7 @@ export async function runWatch(deps: WatchDeps, opts: { signal: AbortSignal; imm
         { exclude: new Set(skipped.keys()) },
       );
     } catch (err) {
-      log.error({ err }, `Interrogation de GitLab en échec : ${errorMessage(err)} (nouvel essai au prochain cycle)`);
+      log.error({ err }, `Interrogation de la forge en échec : ${errorMessage(err)} (nouvel essai au prochain cycle)`);
     }
 
     if (next && !signal.aborted) {

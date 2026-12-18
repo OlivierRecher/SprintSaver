@@ -19,6 +19,7 @@ import { TicketRun } from "./run.js";
 import * as start from "./start.js";
 import { rework } from "./steps/rework.js";
 import { errorMessage } from "./util.js";
+import { forgeTerms } from "../domain/forge-terms.js";
 
 export { InvalidRunOption } from "./errors.js";
 export { mrTitle } from "./mr.js";
@@ -175,7 +176,7 @@ async function alreadyDelivered(deps: TicketProcessorDeps, project: ProjectConfi
   const body = [
     `Ce ticket a déjà été livré par SprintSaver${state.mrUrl ? ` : ${state.mrUrl}` : ""}.`,
     "",
-    `Pour retoucher la MR : commentez-la puis \`/saver fix\`. Pour tout refaire de zéro : \`/saver restart confirm\` (branche et état supprimés).`,
+    `Pour retoucher la ${forgeTerms(deps.config.forge.kind).mr} : commentez-la puis \`/saver fix\`. Pour tout refaire de zéro : \`/saver restart confirm\` (branche et état supprimés).`,
   ].join("\n");
   try {
     await deps.gitlab.comment(project.id, state.iid, body);

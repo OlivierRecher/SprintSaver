@@ -1,13 +1,13 @@
 /**
- * `sprintsaver init` : configuration de SprintSaver (ADR § 12, amendements 2 et 5).
+ * `sprintsaver init` : configuration de SprintSaver (ADR § 12, amendements 2, 5 et 12).
  *
- * Partie déterministe : instance GitLab, connexion glab, identité, choix des projets, auteur des commits, et toutes
- * les écritures (labels créés sur GitLab, config). Pour chaque projet, un agent de configuration propose la config
+ * Partie déterministe : forge (GitLab ou GitHub) et son instance, connexion glab ou gh, identité, choix des projets,
+ * auteur des commits, et toutes les écritures (labels créés sur la forge, config). Pour chaque projet, un agent de configuration propose la config
  * complète (commandes vérifiées par une exécution réelle, statuts, labels…) ; le code l'affiche, l'utilisateur la
  * valide, en modifie un champ ou annule. Rien n'est écrit avant validation. Si l'agent échoue, la détection simple
  * et les questions champ par champ prennent le relais.
  *
- * `--yes` : aucune question, propositions acceptées. `--dry-run` : aucune écriture sur GitLab, config affichée ou
+ * `--yes` : aucune question, propositions acceptées. `--dry-run` : aucune écriture sur la forge, config affichée ou
  * écrite dans `--output`, jamais dans la config de SprintSaver.
  */
 import { execFile, spawn } from "node:child_process";
@@ -19,23 +19,14 @@ import { checkbox, confirm, input, select } from "@inquirer/prompts";
 import YAML from "yaml";
 import { loadConfig, saveConfig } from "../config/load.js";
 import { paths } from "../config/paths.js";
-import { ConfigSchema, type Config, type ProjectConfig, type StatusTarget } from "../config/schema.js";
+import { ConfigSchema, DEFAULT_FORGE_URL, type Config, type ForgeKind, type ProjectConfig, type StatusTarget } from "../config/schema.js";
 import type { GitOps } from "../contracts.js";
 import { configAgentModels, runConfigAgent } from "../agent/config-agent.js";
 import { createInitServer, type InitToolsDeps, type InitToolsState } from "../agent/config-tools.js";
 import type { QueryFn } from "../agent/runner.js";
 import { createGitOps, resolveHome } from "../git/gitops.js";
 import {
-  analyseProject,
-  createLabel,
   defaultProjectName,
-  findUserByUsername,
-  getCiConfig,
-  getProject,
-  getUserDetails,
-  listAllowedStatuses,
-  listLabels,
-  listMemberProjects,
   resolveApiBase,
   UserLookupUnavailableError,
   type NativeStatus,
@@ -44,8 +35,12 @@ import {
   type StatusRoleName,
   type UserDetails,
 } from "../gitlab/discovery.js";
-import { createGitLabRest, GitLabHttpError, type FetchFn, type GitLabRest } from "../gitlab/rest.js";
-import { glabToken, glabVersion, GlabAuthError, hostOf, type ExecFn, type TokenProvider } from "../gitlab/glab-auth.js";
+import { githubRepoFromPath, resolveGitHubBase } from "../github/discovery.js";
+import { ForgeAuthError, type ExecFn, type TokenProvider } from "../forge/auth.js";
+import { forgeCli, gitBasicUser, type ForgeCli } from "../forge/connect.js";
+import { createForgeDiscovery, type ForgeDiscovery } from "../forge/discovery.js";
+import type { FetchFn } from "../forge/http.js";
+import { forgeTerms, type ForgeTerms } from "../domain/forge-terms.js";
 import { findLocalCheckouts, isCheckoutOf, listIgnoredFiles } from "../init/local-checkout.js";
 import {
   CREATE_PREFIX,
@@ -88,15 +83,17 @@ export interface InitOptions {
   configPath?: string;
   /** Aucune question : propositions acceptées, valeurs existantes ou par défaut pour le reste. */
   yes?: boolean;
-  /** Aucune écriture sur GitLab ; config affichée, ou écrite dans `output`, jamais dans `configPath`. */
+  /** Aucune écriture sur la forge ; config affichée, ou écrite dans `output`, jamais dans `configPath`. */
   dryRun?: boolean;
-  /** Projets à configurer (chemin `groupe/projet` ou URL). */
+  /** Projets à configurer (chemin `groupe/projet`, `owner/repo`, ou URL). */
   projects?: string[];
   /** Fichier où écrire la config produite, à la place de `configPath`. */
   output?: string;
-  /** Instance GitLab. */
+  /** Forge (défaut : déduite de l'URL, sinon config existante, sinon question ; `gitlab` en --yes). */
+  forge?: ForgeKind;
+  /** Instance de la forge. */
   url?: string;
-  /** Username de l'humain à qui assigner les MR (jeton de projet, mode --yes). */
+  /** Username de l'humain à qui assigner les MR (jeton sans utilisateur, mode --yes). */
   username?: string;
   /** false : pas d'agent de configuration, détection simple (`--no-agent`). */
   agent?: boolean;
@@ -133,10 +130,12 @@ const noQuestions: Prompter = {
 export interface InitDeps {
   prompter?: Prompter;
   say?: (s: string) => void;
-  /** `fetch` du client GitLab et de la découverte de l'instance. */
+  /** `fetch` du client de la forge et de la découverte de l'instance. */
   fetch?: FetchFn;
-  glabExec?: ExecFn;
-  glabLogin?: (host: string) => Promise<boolean>;
+  /** Exécution de la CLI de la forge (glab, gh). */
+  cliExec?: ExecFn;
+  /** Connexion interactive de la CLI (`glab auth login`, `gh auth login`). */
+  cliLogin?: (cli: ForgeCli, host: string) => Promise<boolean>;
   makeGitOps?: (token: TokenProvider) => GitOps;
   queryFn?: QueryFn;
   claudeExecutable?: string;
@@ -175,11 +174,15 @@ export function reservedProjectNames(selectedIds: number[], priorById: Map<numbe
   return names;
 }
 
-/** `groupe/projet`, ou chemin extrait d'une URL de projet (ou d'une de ses pages) sous l'instance `base`. */
-export function normalizeProjectArg(arg: string, base?: string): string {
+/**
+ * `groupe/projet` (`owner/repo` sur GitHub), ou chemin extrait d'une URL de projet (ou d'une de ses pages) sous
+ * l'instance `base`.
+ */
+export function normalizeProjectArg(arg: string, base?: string, kind: ForgeKind = "gitlab"): string {
   const a = arg.trim();
   if (!/^https?:\/\//i.test(a)) return a.replace(/^\/+|\/+$/g, "").replace(/\.git$/, "");
   const u = new URL(a);
+  if (kind === "github") return githubRepoFromPath(u.pathname) ?? "";
   let path = decodeURIComponent(u.pathname.split("/-/")[0]!);
   const basePath = base ? new URL(base).pathname.replace(/\/+$/, "") : "";
   if (basePath && path.startsWith(`${basePath}/`)) path = path.slice(basePath.length);
@@ -196,15 +199,18 @@ async function readExisting(file: string, say: (s: string) => void): Promise<Con
   }
 }
 
-/** Crée un label en tolérant qu'il existe déjà (409). */
-async function ensureLabel(rest: GitLabRest, projectId: number, spec: LabelSpec, say: (s: string) => void): Promise<void> {
-  try {
-    await createLabel(rest, projectId, spec.name, spec.color, spec.description);
-    say(`  Label « ${spec.name} » créé.`);
-  } catch (err) {
-    if (err instanceof GitLabHttpError && err.status === 409) return;
-    throw err;
-  }
+/** Crée un label en tolérant qu'il existe déjà. */
+async function ensureLabel(forge: ForgeDiscovery, info: ProjectInfo, spec: LabelSpec, say: (s: string) => void): Promise<void> {
+  if (await forge.createLabel(info, spec)) say(`  Label « ${spec.name} » créé.`);
+}
+
+/** Forge désignée par l'adresse d'une instance ou d'un projet, si l'hôte la trahit. */
+export function forgeKindFromUrl(url: string | undefined): ForgeKind | undefined {
+  if (!url || !/^https?:\/\//i.test(url.trim())) return undefined;
+  const host = new URL(url.trim()).host.toLowerCase();
+  if (/(^|\.)github\.com$/.test(host) || /\.ghe\.com$/.test(host)) return "github";
+  if (/(^|\.)gitlab\./.test(host)) return "gitlab";
+  return undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -212,11 +218,11 @@ async function ensureLabel(rest: GitLabRest, projectId: number, spec: LabelSpec,
 // ---------------------------------------------------------------------------
 
 /**
- * Jeton de projet : demande le username GitLab de l'humain à qui assigner les MR et résout son id
- * (`GET /users?username=`). Redemande tant que le username est introuvable. Jamais le bot du jeton.
+ * Jeton sans utilisateur (jeton de projet GitLab, GitHub App) : demande le username de l'humain à qui assigner les
+ * MR et résout son id. Redemande tant que le username est introuvable. Jamais le bot du jeton.
  */
 export async function resolveHumanUser(
-  rest: GitLabRest,
+  forge: Pick<ForgeDiscovery, "kind" | "findUser">,
   ask: (defaultUsername: string | undefined) => Promise<string>,
   defaultUsername: string | undefined,
   say: (s: string) => void = out,
@@ -230,65 +236,69 @@ export async function resolveHumanUser(
     const username = (await ask(defaultUsername)).trim().replace(/^@/, "");
     if (!username) continue;
     try {
-      const user = await findUserByUsername(rest, username);
+      const user = await forge.findUser(username);
       if (user) return user;
     } catch (err) {
       if (!(err instanceof UserLookupUnavailableError)) throw err;
       say(`  ${err.message} Indique ton id directement.`);
       return { id: await askId(username), username, name: username };
     }
-    say(`  Utilisateur GitLab « ${username} » introuvable. Vérifie l'orthographe de ton username.`);
+    say(`  Utilisateur ${forgeTerms(forge.kind).forge} « ${username} » introuvable. Vérifie l'orthographe de ton username.`);
     defaultUsername = undefined;
   }
 }
 
-/** Lance `glab auth login` dans le terminal de l'utilisateur (interactif). */
-async function runGlabLogin(host: string): Promise<boolean> {
+/** Lance `<cli> auth login` dans le terminal de l'utilisateur (interactif). */
+async function runCliLogin(cli: ForgeCli, host: string): Promise<boolean> {
   return new Promise((resolve) => {
-    const child = spawn("glab", ["auth", "login", "--hostname", host], { stdio: "inherit" });
+    const child = spawn(cli.name, cli.loginArgs(host), { stdio: "inherit" });
     child.on("error", () => resolve(false));
     child.on("exit", (code) => resolve(code === 0));
   });
 }
 
+export interface ConnectionDeps {
+  exec?: ExecFn;
+  confirmLogin?: () => Promise<boolean>;
+  login?: (host: string) => Promise<boolean>;
+  say?: (s: string) => void;
+}
+
 /**
- * Vérifie la connexion glab pour `host` (ADR, amendement 2) et propose de la créer si elle manque. Renvoie le
- * fournisseur de jeton ; SprintSaver ne voit le jeton qu'en mémoire et ne l'écrit nulle part.
+ * Vérifie la connexion de la CLI de la forge (glab ou gh) pour `host` (ADR, amendements 2 et 12) et propose de la
+ * créer si elle manque. Renvoie le fournisseur de jeton ; SprintSaver ne voit le jeton qu'en mémoire et ne l'écrit
+ * nulle part.
  */
-export async function ensureGlabConnection(
-  host: string,
-  deps: {
-    exec?: ExecFn;
-    confirmLogin?: () => Promise<boolean>;
-    login?: (host: string) => Promise<boolean>;
-    say?: (s: string) => void;
-  } = {},
-): Promise<TokenProvider> {
+export async function ensureForgeConnection(cli: ForgeCli, host: string, deps: ConnectionDeps = {}): Promise<TokenProvider> {
   const say = deps.say ?? out;
-  const version = await glabVersion(deps.exec);
+  const login = `${cli.name} ${cli.loginArgs(host).join(" ")}`;
+  const version = await cli.version(deps.exec);
   if (!version) {
-    throw new GlabAuthError(
-      `glab introuvable : installe la CLI GitLab (\`brew install glab\`), connecte-toi avec \`glab auth login --hostname ${host}\`, puis relance \`sprintsaver init\`.`,
+    throw cli.authError(
+      `${cli.name} introuvable : installe la CLI ${cli.forgeName} (\`${cli.install}\`), connecte-toi avec \`${login}\`, puis relance \`sprintsaver init\`.`,
     );
   }
-  const provider = glabToken(host, deps.exec);
+  const provider = cli.token(host, deps.exec);
   try {
     await provider.get();
-    say(`Connexion glab trouvée pour ${host} (${version}). Aucun jeton n'est stocké par SprintSaver.`);
+    say(`Connexion ${cli.name} trouvée pour ${host} (${version}). Aucun jeton n'est stocké par SprintSaver.`);
     return provider;
   } catch (err) {
-    if (!(err instanceof GlabAuthError)) throw err;
-    say(`glab n'est pas connecté à ${host}.`);
+    if (!(err instanceof ForgeAuthError)) throw err;
+    say(`${cli.name} n'est pas connecté à ${host}.`);
   }
-  const wants = await (
-    deps.confirmLogin ?? (() => confirm({ message: `Lancer \`glab auth login --hostname ${host}\` maintenant ?`, default: true }))
-  )();
-  if (!wants || !(await (deps.login ?? runGlabLogin)(host))) {
-    throw new GlabAuthError(`Connexion glab requise : lance \`glab auth login --hostname ${host}\`, puis relance \`sprintsaver init\`.`);
+  const wants = await (deps.confirmLogin ?? (() => confirm({ message: `Lancer \`${login}\` maintenant ?`, default: true })))();
+  if (!wants || !(await (deps.login ?? ((h) => runCliLogin(cli, h)))(host))) {
+    throw cli.authError(`Connexion ${cli.name} requise : lance \`${login}\`, puis relance \`sprintsaver init\`.`);
   }
   await provider.refresh();
-  say(`Connexion glab établie pour ${host}.`);
+  say(`Connexion ${cli.name} établie pour ${host}.`);
   return provider;
+}
+
+/** Connexion glab (GitLab). */
+export function ensureGlabConnection(host: string, deps: ConnectionDeps = {}): Promise<TokenProvider> {
+  return ensureForgeConnection(forgeCli("gitlab"), host, deps);
 }
 
 // ---------------------------------------------------------------------------
@@ -312,6 +322,11 @@ export const EDITABLE_FIELDS = [
   ["typeLabels.feature", "Labels « feature »"],
 ] as const;
 export type EditableField = (typeof EDITABLE_FIELDS)[number][0];
+
+/** Champs modifiables sur cette forge : sur GitHub, tous les workflows du commit sont suivis (pas de `ciSource`). */
+export function editableFields(kind: ForgeKind | undefined): (typeof EDITABLE_FIELDS)[number][] {
+  return EDITABLE_FIELDS.filter(([field]) => kind !== "github" || field !== "ciSource");
+}
 
 const COMMAND_FIELDS = new Set<EditableField>([
   "setupCommand",
@@ -468,7 +483,8 @@ interface InitEnv {
   deps: InitDeps;
   ask: Prompter;
   say: (s: string) => void;
-  rest: GitLabRest;
+  forge: ForgeDiscovery;
+  terms: ForgeTerms;
   gitops: GitOps;
   existing: Config | null;
   triggerLabel: string;
@@ -528,7 +544,7 @@ async function agentProposal(env: InitEnv, ctx: ProposalContext, cloneName: stri
     triggerLabel: env.triggerLabel,
     listLabels: async () => ctx.labels.map((name) => ({ name, color: "" })),
     listStatuses: async () => ctx.natives,
-    ciConfig: () => getCiConfig(env.rest, info.id, info.defaultBranch),
+    ciConfig: () => env.forge.ciConfig(info),
     findCheckouts: () =>
       findLocalCheckouts(info.httpUrl, { ...(deps.checkoutRoots ? { roots: deps.checkoutRoots } : {}), exclude: [paths.home()] }),
     isCheckout: (dir) => isCheckoutOf(dir, info.httpUrl),
@@ -554,6 +570,7 @@ async function agentProposal(env: InitEnv, ctx: ProposalContext, cloneName: stri
     const res = await runConfigAgent({
       cwd: workdir,
       projectPath: info.pathWithNamespace,
+      forge: env.forge.kind,
       server: createInitServer(toolsDeps, state),
       models: configAgentModels(env.existing),
       ...(deps.queryFn ? { queryFn: deps.queryFn } : {}),
@@ -574,15 +591,17 @@ async function agentProposal(env: InitEnv, ctx: ProposalContext, cloneName: stri
 async function fallbackProposal(env: InitEnv, ctx: ProposalContext, reason?: string): Promise<ProjectProposal> {
   let analysis: ProjectAnalysis | null = null;
   try {
-    analysis = await analyseProject(env.rest, ctx.info.id, ctx.info.defaultBranch);
+    analysis = await env.forge.analyse(ctx.info);
   } catch (err) {
     env.say(`  ⚠ Détection simple impossible : ${errorMessage(err)}`);
   }
   const p = proposalFromDetection(ctx, analysis, reason);
   if (analysis) {
-    env.say(
-      `  CI : ${analysis.hasCi ? `présente, pipeline ${analysis.ciSource === "merge_request" ? "de MR" : "de branche"}` : "absente"}`,
-    );
+    const present =
+      env.forge.kind === "github"
+        ? "workflows GitHub Actions présents"
+        : `présente, pipeline ${analysis.ciSource === "merge_request" ? "de MR" : "de branche"}`;
+    env.say(`  CI : ${analysis.hasCi ? present : "absente"}`);
   }
   if (!env.opts.yes) {
     const fc: FieldContext = {
@@ -592,7 +611,7 @@ async function fallbackProposal(env: InitEnv, ctx: ProposalContext, reason?: str
       usedNames: ctx.usedNames,
       priorName: ctx.prior?.name,
     };
-    for (const [field] of EDITABLE_FIELDS) {
+    for (const [field] of editableFields(env.forge.kind)) {
       // Le `.worktreeinclude` versionné prime : la liste de la config n'est qu'un repli, on ne la redemande pas.
       if (field === "worktreeInclude" && analysis?.hasWorktreeInclude) continue;
       await editField(field, p.config, fc);
@@ -612,8 +631,8 @@ async function configureProject(
   const { say, ask, opts } = env;
   say("");
   say(`── ${info.pathWithNamespace} ──`);
-  const labels = (await listLabels(env.rest, info.id)).map((l) => l.name);
-  const natives = await listAllowedStatuses(env.rest, info.pathWithNamespace);
+  const labels = (await env.forge.listLabels(info)).map((l) => l.name);
+  const natives = await env.forge.listStatuses(info);
   const others = new Set([...usedNames].filter((n) => n !== prior?.name));
   const ctx: ProposalContext = { info, prior, labels, natives, usedNames: others };
   const cloneName = suggestProjectName(defaultProjectName(info.pathWithNamespace), others, prior?.name);
@@ -688,10 +707,11 @@ async function configureProject(
       }
       continue;
     }
+    const fields = editableFields(env.forge.kind);
     const field = await ask.select({
       message: "Champ à modifier",
-      choices: EDITABLE_FIELDS.map(([value, name]) => ({ name, value })),
-      pageSize: EDITABLE_FIELDS.length,
+      choices: fields.map(([value, name]) => ({ name, value })),
+      pageSize: fields.length,
     });
     await editField(field, proposal.config, fc);
     if (field === "testCommand" && !proposal.config.testCommand && proposal.config.testMode === "local") {
@@ -714,58 +734,81 @@ export async function runInit(opts: InitOptions = {}, deps: InitDeps = {}): Prom
   if (opts.dryRun && outputFile && outputFile === resolve(file)) {
     throw new Error("--dry-run n'écrit jamais la config de SprintSaver : choisis un autre fichier pour --output.");
   }
-  if (opts.dryRun)
-    say(
-      "Mode --dry-run : rien n'est écrit sur GitLab ni dans la config de SprintSaver (clone de référence et worktrees jetables restent locaux).",
-    );
-
   const existing = await readExisting(file, say);
   if (existing) say(`Config existante trouvée (${file}) : ses valeurs sont proposées par défaut.`);
 
   const projectArgs = opts.projects ?? [];
-  const urlDefault = projectArgs.find((p) => /^https?:\/\//i.test(p)) ?? existing?.gitlab.url ?? "https://gitlab.com";
+  const urlArg = projectArgs.find((p) => /^https?:\/\//i.test(p));
+  const kind: ForgeKind =
+    opts.forge ??
+    forgeKindFromUrl(opts.url) ??
+    forgeKindFromUrl(urlArg) ??
+    existing?.forge.kind ??
+    (opts.yes
+      ? "gitlab"
+      : await ask.select({
+          message: "Forge des tickets",
+          choices: [
+            { name: "GitLab (gitlab.com ou instance auto-hébergée)", value: "gitlab" as const },
+            { name: "GitHub (github.com ou GitHub Enterprise)", value: "github" as const },
+          ],
+          default: "gitlab" as const,
+        }));
+  const cli = forgeCli(kind);
+  const terms = forgeTerms(kind);
+  if (opts.dryRun)
+    say(
+      `Mode --dry-run : rien n'est écrit sur ${terms.forge} ni dans la config de SprintSaver (clone de référence et worktrees jetables restent locaux).`,
+    );
+
+  const urlDefault = urlArg ?? (existing?.forge.kind === kind ? existing.forge.url : DEFAULT_FORGE_URL[kind]);
   const typedUrl = (
     opts.url ??
     (opts.yes
       ? urlDefault
       : await ask.input({
-          message: "Adresse de l'instance GitLab (ex. https://gitlab.com ; une URL de projet est aussi acceptée)",
+          message:
+            kind === "github"
+              ? "Adresse de GitHub (https://github.com, ou ton instance GitHub Enterprise ; une URL de dépôt est aussi acceptée)"
+              : "Adresse de l'instance GitLab (ex. https://gitlab.com ; une URL de projet est aussi acceptée)",
           default: urlDefault,
           validate: (v) => (/^https?:\/\/\S+$/.test(v.trim()) ? true : "URL http(s) attendue."),
         }))
   ).trim();
   // Une URL de projet (…/groupe/projet) ferait viser une API inexistante : on retrouve l'adresse de l'instance.
-  const { base: url, projectPath } = await resolveApiBase(typedUrl, deps.fetch);
+  const { base: url, projectPath } = kind === "github" ? resolveGitHubBase(typedUrl) : await resolveApiBase(typedUrl, deps.fetch);
   if (url !== typedUrl.replace(/\/+$/, ""))
     say(`Adresse de l'instance : ${url}${projectPath ? ` (projet ${projectPath} présélectionné)` : ""}.`);
 
-  const host = hostOf(url);
-  const token = await ensureGlabConnection(host, {
-    ...(deps.glabExec ? { exec: deps.glabExec } : {}),
-    ...(deps.glabLogin ? { login: deps.glabLogin } : {}),
-    confirmLogin: opts.yes
-      ? async () => false
-      : () => ask.confirm({ message: `Lancer \`glab auth login --hostname ${host}\` maintenant ?`, default: true }),
+  const host = cli.host(url);
+  const login = `${cli.name} ${cli.loginArgs(host).join(" ")}`;
+  const cliLogin = deps.cliLogin;
+  const token = await ensureForgeConnection(cli, host, {
+    ...(deps.cliExec ? { exec: deps.cliExec } : {}),
+    ...(cliLogin ? { login: (h: string) => cliLogin(cli, h) } : {}),
+    confirmLogin: opts.yes ? async () => false : () => ask.confirm({ message: `Lancer \`${login}\` maintenant ?`, default: true }),
     say,
   });
-  const rest = createGitLabRest(url, token, deps.fetch ? { fetch: deps.fetch } : undefined);
-  const user = await resolveIdentity(rest, opts, existing, ask, say);
+  const forge = createForgeDiscovery(kind, url, token, deps.fetch ? { fetch: deps.fetch } : {});
+  const user = await resolveIdentity(forge, cli, opts, existing, ask, say);
 
   // Projets
-  const wanted = [...projectArgs.map((p) => normalizeProjectArg(p, url)), ...(projectPath ? [projectPath] : [])].filter(Boolean);
-  const priorById = new Map((existing?.projects ?? []).map((p) => [p.id, p]));
+  const wanted = [...projectArgs.map((p) => normalizeProjectArg(p, url, kind)), ...(projectPath ? [projectPath] : [])].filter(Boolean);
+  // Une config qui change de forge repart sans projet : les ids d'une forge ne désignent rien sur l'autre.
+  const sameForge = existing && existing.forge.kind === kind ? existing : null;
+  const priorById = new Map((sameForge?.projects ?? []).map((p) => [p.id, p]));
   let selected: ProjectInfo[];
   if (opts.yes) {
-    if (wanted.length > 0) selected = await Promise.all([...new Set(wanted)].map((p) => getProject(rest, p)));
-    else if (existing?.projects.length) selected = await Promise.all(existing.projects.map((p) => getProject(rest, p.id)));
-    else throw new Error("--yes : indique au moins un projet avec --project <groupe/projet>.");
+    if (wanted.length > 0) selected = await Promise.all([...new Set(wanted)].map((p) => forge.getProject(p)));
+    else if (sameForge?.projects.length) selected = await Promise.all(sameForge.projects.map((p) => forge.getProject(p.id)));
+    else throw new Error(`--yes : indique au moins un projet avec --project <${kind === "github" ? "owner/repo" : "groupe/projet"}>.`);
   } else {
     say("Recherche des projets accessibles…");
-    const projects = await listMemberProjects(rest);
+    const projects = await forge.listProjects();
     for (const w of wanted) {
-      if (!projects.some((p) => p.pathWithNamespace.toLowerCase() === w.toLowerCase())) projects.unshift(await getProject(rest, w));
+      if (!projects.some((p) => p.pathWithNamespace.toLowerCase() === w.toLowerCase())) projects.unshift(await forge.getProject(w));
     }
-    if (projects.length === 0) throw new Error("Aucun projet accessible avec la connexion glab.");
+    if (projects.length === 0) throw new Error(`Aucun projet accessible avec la connexion ${cli.name}.`);
     const ids = await ask.checkbox({
       message: "Projets à surveiller",
       choices: projects.map((p) => ({
@@ -779,7 +822,7 @@ export async function runInit(opts: InitOptions = {}, deps: InitDeps = {}): Prom
     selected = ids.map((id) => projects.find((p) => p.id === id)!);
   }
   // En --yes, les projets suivis non cités restent tels quels.
-  const kept = opts.yes ? (existing?.projects ?? []).filter((p) => !selected.some((s) => s.id === p.id)) : [];
+  const kept = opts.yes ? (sameForge?.projects ?? []).filter((p) => !selected.some((s) => s.id === p.id)) : [];
 
   const triggerLabel = existing?.triggerLabel ?? "auto::ready";
   const usedNames = reservedProjectNames(
@@ -787,15 +830,15 @@ export async function runInit(opts: InitOptions = {}, deps: InitDeps = {}): Prom
     priorById,
   );
   for (const k of kept) usedNames.add(k.name);
-  const gitops = (deps.makeGitOps ?? ((t) => createGitOps({ token: t })))(token);
-  const env: InitEnv = { opts, deps, ask, say, rest, gitops, existing, triggerLabel };
+  const gitops = (deps.makeGitOps ?? ((t) => createGitOps({ token: t, basicUser: gitBasicUser(kind) })))(token);
+  const env: InitEnv = { opts, deps, ask, say, forge, terms, gitops, existing, triggerLabel };
 
   const configured: ConfiguredProject[] = [];
   for (const info of selected) {
     const prior = priorById.get(info.id);
     const res = await configureProject(env, info, prior, usedNames);
     if (res === "abort") {
-      say("Init annulé : rien n'a été écrit, ni sur GitLab ni dans la config.");
+      say(`Init annulé : rien n'a été écrit, ni sur ${terms.forge} ni dans la config.`);
       return;
     }
     if (res === "skip") {
@@ -818,7 +861,8 @@ export async function runInit(opts: InitOptions = {}, deps: InitDeps = {}): Prom
   if (opts.yes) {
     authorName = existing?.git.authorName ?? user.name ?? (await gitGlobal("user.name"));
     authorEmail = existing?.git.authorEmail ?? user.email ?? (await gitGlobal("user.email"));
-    if (!authorEmail) say("⚠ Aucun email d'auteur de commit trouvé (config, GitLab, git) : celui de la config git globale sera utilisé.");
+    if (!authorEmail)
+      say(`⚠ Aucun email d'auteur de commit trouvé (config, ${terms.forge}, git) : celui de la config git globale sera utilisé.`);
   } else {
     say("");
     say("── Identité git des commits ──");
@@ -839,10 +883,10 @@ export async function runInit(opts: InitOptions = {}, deps: InitDeps = {}): Prom
     ).trim();
   }
 
-  // Aucun jeton dans la config : la connexion reste celle de glab (ADR, amendement 2).
+  // Aucun jeton dans la config : la connexion reste celle de glab ou gh (ADR, amendements 2 et 12).
   const config: Config = ConfigSchema.parse({
     ...(existing ?? {}),
-    gitlab: { url, username: user.username, userId: user.id },
+    forge: { kind, url, username: user.username, userId: user.id },
     git: { ...(authorName ? { authorName } : {}), ...(authorEmail ? { authorEmail } : {}) },
     triggerLabel,
     projects: [...kept, ...configured.map((c) => c.proposal.config)],
@@ -858,7 +902,7 @@ export async function runInit(opts: InitOptions = {}, deps: InitDeps = {}): Prom
       continue;
     }
     say(`Labels de ${c.proposal.info.pathWithNamespace} :`);
-    for (const spec of toCreate) await ensureLabel(rest, c.proposal.info.id, spec, say);
+    for (const spec of toCreate) await ensureLabel(forge, c.proposal.info, spec, say);
   }
   if (!opts.dryRun) {
     for (const c of configured) await renameReferenceClone(c.cloneName, c.proposal.config.name, say);
@@ -874,14 +918,16 @@ export async function runInit(opts: InitOptions = {}, deps: InitDeps = {}): Prom
 
   say("");
   say("── Résumé ──");
-  say(`GitLab : ${url} via glab — MR assignées à @${user.username}`);
+  say(`${terms.forge} : ${url} via ${cli.name} — ${terms.mr} assignées à @${user.username}`);
   say(`Label déclencheur : ${triggerLabel}`);
   say(`Commits : ${authorName ?? "?"} <${authorEmail ?? "?"}>`);
   for (const p of config.projects) {
     const c = configured.find((x) => x.proposal.config.id === p.id);
     const v = c ? currentVerification(c.proposal) : undefined;
     say(`• ${p.name} — ${p.path} [${p.defaultBranch}]${c ? "" : " (inchangé)"}`);
-    say(`    stack ${p.stack ?? "?"}, tests ${p.testMode}${p.testCommand ? ` : ${p.testCommand}` : ""}, CI ${p.ciSource}`);
+    say(
+      `    stack ${p.stack ?? "?"}, tests ${p.testMode}${p.testCommand ? ` : ${p.testCommand}` : ""}, CI ${kind === "github" ? "GitHub Actions" : p.ciSource}`,
+    );
     if (c)
       say(
         `    commandes ${v ? (v.verdict === "passed" ? "vérifiées" : v.verdict === "baseline_red" ? "vérifiées (tests déjà rouges sur la branche par défaut)" : "cassées") : "non vérifiées"}`,
@@ -891,46 +937,53 @@ export async function runInit(opts: InitOptions = {}, deps: InitDeps = {}): Prom
   say("");
   if (opts.dryRun)
     say(outputFile ? `Config écrite dans ${outputFile} (--dry-run : config de SprintSaver inchangée).` : "Config non écrite (--dry-run).");
-  else say(`Config écrite dans ${outputFile ?? file} (aucun jeton : la connexion reste gérée par glab).`);
+  else say(`Config écrite dans ${outputFile ?? file} (aucun jeton : la connexion reste gérée par ${cli.name}).`);
 }
 
 async function resolveIdentity(
-  rest: GitLabRest,
+  forge: ForgeDiscovery,
+  cli: ForgeCli,
   opts: InitOptions,
   existing: Config | null,
   ask: Prompter,
   say: (s: string) => void,
 ): Promise<UserDetails> {
-  const identity = await getUserDetails(rest);
+  const terms = forgeTerms(forge.kind);
+  const identity = await forge.identity();
   if (identity.kind === "personal") {
-    say(`glab est connecté en tant que ${identity.user.name} (@${identity.user.username}).`);
+    say(`${cli.name} est connecté en tant que ${identity.user.name} (@${identity.user.username}).`);
     return identity.user;
   }
-  say("glab est connecté avec un jeton de projet (GET /user indisponible) : les MR seront ouvertes par le bot du projet.");
+  say(
+    forge.kind === "github"
+      ? "gh est connecté avec un jeton sans utilisateur (GitHub App, GET /user indisponible) : les PR seront ouvertes par l'application."
+      : "glab est connecté avec un jeton de projet (GET /user indisponible) : les MR seront ouvertes par le bot du projet.",
+  );
+  const previous = existing?.forge.kind === forge.kind ? existing.forge : undefined;
   let user: UserDetails;
   if (opts.yes) {
-    const username = (opts.username ?? existing?.gitlab.username)?.trim().replace(/^@/, "");
-    if (!username) throw new Error("Jeton de projet : indique ton username GitLab avec --username (mode --yes).");
+    const username = (opts.username ?? previous?.username)?.trim().replace(/^@/, "");
+    if (!username) throw new Error(`Jeton sans utilisateur : indique ton username ${terms.forge} avec --username (mode --yes).`);
     let found: UserDetails | null = null;
     try {
-      found = await findUserByUsername(rest, username);
+      found = await forge.findUser(username);
     } catch (err) {
       if (!(err instanceof UserLookupUnavailableError)) throw err;
-      if (existing?.gitlab.username === username) found = { id: existing.gitlab.userId, username, name: username };
+      if (previous?.username === username) found = { id: previous.userId, username, name: username };
       else throw new Error(`${err.message} Lance init en interactif pour indiquer ton id.`);
     }
-    if (!found) throw new Error(`Utilisateur GitLab « ${username} » introuvable.`);
+    if (!found) throw new Error(`Utilisateur ${terms.forge} « ${username} » introuvable.`);
     user = found;
   } else {
-    say("Les MR te seront assignées : indique ton username GitLab (le tien, pas celui du bot).");
+    say(`Les ${terms.mr} te seront assignées : indique ton username ${terms.forge} (le tien, pas celui du bot).`);
     user = await resolveHumanUser(
-      rest,
-      (def) => ask.input({ message: "Ton username GitLab", default: def, required: true }),
-      opts.username ?? existing?.gitlab.username,
+      forge,
+      (def) => ask.input({ message: `Ton username ${terms.forge}`, default: def, required: true }),
+      opts.username ?? previous?.username,
       say,
     );
   }
-  say(`MR assignées à ${user.name} (@${user.username}, id ${user.id}).`);
+  say(`${terms.mr} assignées à ${user.name} (@${user.username}, id ${user.id}).`);
   return user;
 }
 

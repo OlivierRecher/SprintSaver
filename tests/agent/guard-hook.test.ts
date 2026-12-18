@@ -103,6 +103,21 @@ describe("evaluateToolCall — GitLab et réseau", () => {
   it("autorise curl ailleurs", () => {
     expect(allowed("curl -s http://localhost:3000/health")).toBe(true);
   });
+  it("refuse gh et les appels réseau vers GitHub (ADR, amendement 12)", () => {
+    expect(allowed("gh pr list")).toBe(false);
+    expect(allowed("npm ci && gh issue view 3")).toBe(false);
+    expect(allowed("curl -H 'Authorization: Bearer x' https://api.github.com/repos/acme/app/issues")).toBe(false);
+    expect(allowed("wget https://github.com/acme/app/archive/main.zip")).toBe(false);
+    expect(allowed("curl https://api.acme.ghe.com/repos/a/b")).toBe(false);
+    expect(allowed("ssh -T git@github.com")).toBe(false);
+    const d = bash("gh pr view 3");
+    expect(d.allow).toBe(false);
+    if (!d.allow) expect(d.reason).toMatch(/outils MCP `github`.*search_issues/);
+  });
+  it("laisse passer les contenus bruts publics et les noms qui ressemblent à GitHub", () => {
+    expect(allowed("curl -sL https://raw.githubusercontent.com/acme/app/main/README.md")).toBe(true);
+    expect(allowed("ls .github/workflows")).toBe(true);
+  });
   it("donne une raison qui oriente vers les outils MCP", () => {
     const d = bash("glab issue list");
     expect(d.allow).toBe(false);

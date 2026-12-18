@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
-import { ConfigSchema, ProjectConfigSchema } from "../../src/config/schema.js";
+import { ConfigSchema, migrateLegacyConfig, ProjectConfigSchema } from "../../src/config/schema.js";
 
 const status = { mode: "labels", inProgress: "a", inReview: "b", blocked: "c" };
 const project = (id: number, extra: object = {}) => ({
@@ -14,18 +14,47 @@ const project = (id: number, extra: object = {}) => ({
 
 describe("aucun jeton dans la config (ADR, amendement 2)", () => {
   it("une config sans jeton est valide : la connexion est celle de glab", () => {
-    const config = ConfigSchema.parse({ gitlab: { username: "olivier", userId: 5 }, projects: [project(1)] });
-    expect(config.gitlab).toEqual({ url: "https://gitlab.com", username: "olivier", userId: 5 });
+    const config = ConfigSchema.parse({ forge: { username: "olivier", userId: 5 }, projects: [project(1)] });
+    expect(config.forge).toEqual({ kind: "gitlab", url: "https://gitlab.com", username: "olivier", userId: 5 });
   });
 
   it("une ancienne config avec des jetons en clair se charge, et les jetons ne sont plus réécrits", () => {
-    const config = ConfigSchema.parse({
-      gitlab: { token: "glpat-old-global", username: "olivier", userId: 5 },
-      projects: [project(1, { token: "glpat-old-project" })],
-    });
+    const config = ConfigSchema.parse(
+      migrateLegacyConfig({
+        gitlab: { token: "glpat-old-global", username: "olivier", userId: 5 },
+        projects: [project(1, { token: "glpat-old-project" })],
+      }),
+    );
     const saved = YAML.stringify(config);
     expect(saved).not.toContain("glpat-old");
     expect(saved).not.toMatch(/\btoken\b/);
+  });
+});
+
+describe("forge (ADR, amendement 12)", () => {
+  it("ancienne section gitlab : migrée en forge de type gitlab, sans jeton", () => {
+    const migrated = migrateLegacyConfig({
+      gitlab: { url: "https://gitlab.example.com", token: "x", username: "o", userId: 5 },
+      triggerLabel: "go",
+    });
+    expect(migrated).toEqual({
+      triggerLabel: "go",
+      forge: { kind: "gitlab", url: "https://gitlab.example.com", username: "o", userId: 5 },
+    });
+    expect(ConfigSchema.parse(migrated).forge.url).toBe("https://gitlab.example.com");
+  });
+
+  it("une config déjà au nouveau format, ou illisible, n'est pas touchée", () => {
+    const current = { forge: { kind: "github", username: "o", userId: 5 } };
+    expect(migrateLegacyConfig(current)).toBe(current);
+    expect(migrateLegacyConfig(null)).toBeNull();
+    expect(migrateLegacyConfig([1])).toEqual([1]);
+  });
+
+  it("adresse par défaut selon la forge", () => {
+    expect(ConfigSchema.parse({ forge: { kind: "github", username: "o", userId: 5 } }).forge.url).toBe("https://github.com");
+    expect(ConfigSchema.parse({ forge: { username: "o", userId: 5 } }).forge).toMatchObject({ kind: "gitlab", url: "https://gitlab.com" });
+    expect(ConfigSchema.safeParse({ forge: { kind: "bitbucket", username: "o", userId: 5 } }).success).toBe(false);
   });
 });
 
@@ -68,9 +97,9 @@ describe("statuts : une cible par rôle", () => {
 describe("captures avant/après (ADR, amendement 3)", () => {
   it("activées par défaut, désactivables ; phase ui-captures sur Sonnet", async () => {
     const { modelFor, SONNET } = await import("../../src/config/schema.js");
-    const config = ConfigSchema.parse({ gitlab: { username: "o", userId: 5 } });
+    const config = ConfigSchema.parse({ forge: { username: "o", userId: 5 } });
     expect(config.screenshots).toEqual({ enabled: true });
-    expect(ConfigSchema.parse({ gitlab: { username: "o", userId: 5 }, screenshots: { enabled: false } }).screenshots.enabled).toBe(false);
+    expect(ConfigSchema.parse({ forge: { username: "o", userId: 5 }, screenshots: { enabled: false } }).screenshots.enabled).toBe(false);
     expect(modelFor(config, "ui-captures")).toBe(SONNET);
   });
 });
@@ -78,17 +107,17 @@ describe("captures avant/après (ADR, amendement 3)", () => {
 describe("Claude in Chrome (ADR, amendement 4)", () => {
   it("activé par défaut pour ui-captures et review, réglable", async () => {
     const { chromeFor } = await import("../../src/config/schema.js");
-    const config = ConfigSchema.parse({ gitlab: { username: "o", userId: 5 } });
+    const config = ConfigSchema.parse({ forge: { username: "o", userId: 5 } });
     expect(config.chrome).toEqual({ enabled: true, phases: ["ui-captures", "review"] });
     expect(chromeFor(config, "review")).toBe(true);
     expect(chromeFor(config, "ui-captures")).toBe(true);
     expect(chromeFor(config, "implement")).toBe(false);
-    const off = ConfigSchema.parse({ gitlab: { username: "o", userId: 5 }, chrome: { enabled: false } });
+    const off = ConfigSchema.parse({ forge: { username: "o", userId: 5 }, chrome: { enabled: false } });
     expect(chromeFor(off, "review")).toBe(false);
-    const only = ConfigSchema.parse({ gitlab: { username: "o", userId: 5 }, chrome: { phases: ["ui-captures"] } });
+    const only = ConfigSchema.parse({ forge: { username: "o", userId: 5 }, chrome: { phases: ["ui-captures"] } });
     expect(only.chrome.enabled).toBe(true);
     expect(chromeFor(only, "review")).toBe(false);
-    expect(ConfigSchema.safeParse({ gitlab: { username: "o", userId: 5 }, chrome: { phases: ["inconnue"] } }).success).toBe(false);
+    expect(ConfigSchema.safeParse({ forge: { username: "o", userId: 5 }, chrome: { phases: ["inconnue"] } }).success).toBe(false);
   });
 });
 
@@ -118,15 +147,15 @@ describe("toolchain relevée par init (ADR, amendement 5)", () => {
 
 describe("commandes /saver (ADR, amendement 8)", () => {
   it("activées par défaut, sans autre utilisateur autorisé que l'utilisateur de l'outil", () => {
-    const config = ConfigSchema.parse({ gitlab: { username: "o", userId: 5 } });
+    const config = ConfigSchema.parse({ forge: { username: "o", userId: 5 } });
     expect(config.commands).toEqual({ enabled: true, allowedUsers: [], livePollSec: 30 });
-    const custom = ConfigSchema.parse({ gitlab: { username: "o", userId: 5 }, commands: { allowedUsers: ["alice"] } });
+    const custom = ConfigSchema.parse({ forge: { username: "o", userId: 5 }, commands: { allowedUsers: ["alice"] } });
     expect(custom.commands).toEqual({ enabled: true, allowedUsers: ["alice"], livePollSec: 30 });
-    expect(ConfigSchema.safeParse({ gitlab: { username: "o", userId: 5 }, commands: { livePollSec: 0 } }).success).toBe(false);
+    expect(ConfigSchema.safeParse({ forge: { username: "o", userId: 5 }, commands: { livePollSec: 0 } }).success).toBe(false);
   });
 
   it("la phase rework tourne sur Opus", async () => {
     const { modelFor, OPUS } = await import("../../src/config/schema.js");
-    expect(modelFor(ConfigSchema.parse({ gitlab: { username: "o", userId: 5 } }), "rework")).toBe(OPUS);
+    expect(modelFor(ConfigSchema.parse({ forge: { username: "o", userId: 5 } }), "rework")).toBe(OPUS);
   });
 });

@@ -11,6 +11,7 @@ import type {
   GitOps,
   Issue,
   Job,
+  MrPatch,
   MrRef,
   MrThread,
   Note,
@@ -44,7 +45,7 @@ export function makeProject(over: Partial<ProjectConfig> = {}): ProjectConfig {
 export function makeConfig(over: Partial<Config> = {}, project = makeProject()): Config {
   return {
     ...ConfigSchema.parse({
-      gitlab: { username: "me", userId: 42 },
+      forge: { username: "me", userId: 42 },
       projects: [project],
     }),
     ...over,
@@ -129,7 +130,7 @@ export class FakeGitLab implements GitLabApi {
   /** Logs de jobs par id (sinon un log générique). */
   jobLogs = new Map<number, string>();
   existingMr: MrRef | null = null;
-  mrUpdates: { mrIid: number; patch: { title?: string; description?: string; assigneeIds?: number[] } }[] = [];
+  mrUpdates: { mrIid: number; patch: MrPatch }[] = [];
   descriptions: string[] = [];
   waitCalls: { sha: string; mrIid?: number }[] = [];
   /** Images en échec renvoyées par downloadImagesDetailed. */
@@ -237,8 +238,8 @@ export class FakeGitLab implements GitLabApi {
     this.existingMr = { iid: 5, webUrl: "https://gitlab.example.com/team/demo/-/merge_requests/5" };
     return this.existingMr;
   }
-  async updateMr(_id: number, mrIid: number, patch: { title?: string; description?: string; assigneeIds?: number[] }): Promise<void> {
-    this.log.push(`gitlab.updateMr${patch.assigneeIds ? `:assignee=${patch.assigneeIds.join(",")}` : ""}`);
+  async updateMr(_id: number, mrIid: number, patch: MrPatch): Promise<void> {
+    this.log.push(`gitlab.updateMr${patch.assignees ? `:assignee=${patch.assignees.map((u) => u.id).join(",")}` : ""}`);
     this.mrUpdates.push({ mrIid, patch });
   }
   async markMrReady(): Promise<void> {

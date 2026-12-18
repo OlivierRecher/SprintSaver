@@ -65,6 +65,7 @@ export async function deliver(run: TicketRun): Promise<void> {
         provenCount: proven.length,
         totalTestable: testable.length,
         untestable: analysis.criteria.filter((c) => !c.testable).map((c) => `${c.text}${c.reason ? ` (${c.reason})` : ""}`),
+        terms: run.terms,
       }),
     );
     steps.commented = true;
@@ -139,10 +140,10 @@ async function rebaseAndMarkReady(run: TicketRun, mrIid: number): Promise<string
   const shown = await showcase(run, writeup.output, ticket, analysis, diff);
   await gitlab.updateMr(project.id, mrIid, {
     title: mrTitle(writeup.output.title, run.iid),
-    description: mrDescription(state, false, writeup.output.summary, shown),
+    description: mrDescription(state, false, writeup.output.summary, shown, run.terms),
     // Toujours l'humain de la config : avec un Project Access Token, l'auteur de la MR est le bot du projet
     // (ADR, amendement 1). Le moteur ne déduit jamais l'utilisateur du jeton.
-    assigneeIds: [config.gitlab.userId],
+    assignees: [{ id: config.forge.userId, username: config.forge.username }],
   });
   await gitlab.markMrReady(project.id, mrIid);
   return writeup.output.summary;

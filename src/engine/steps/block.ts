@@ -45,7 +45,9 @@ export async function block(run: TicketRun, cause: BlockCause): Promise<void> {
   // Retouche d'une MR livrée : sa description (captures comprises) reste telle qu'elle a été livrée.
   if (st.mrIid !== undefined && !st.rework) {
     const mrIid = st.mrIid;
-    await safe("mise à jour de la MR", () => gitlab.updateMr(project.id, mrIid, { description: mrDescription(st, true) }));
+    await safe("mise à jour de la MR", () =>
+      gitlab.updateMr(project.id, mrIid, { description: mrDescription(st, true, undefined, undefined, run.terms) }),
+    );
   }
 
   st.phaseBeforeBlock = st.phase;
@@ -61,7 +63,7 @@ export async function block(run: TicketRun, cause: BlockCause): Promise<void> {
 
 function blockComment(run: TicketRun, cause: BlockCause): string {
   const { config } = run.deps;
-  const me = config.gitlab.username; // l'humain, jamais le bot d'un jeton de projet
+  const me = config.forge.username; // l'humain, jamais le bot d'un jeton de projet
   switch (cause.kind) {
     case "needs-info": {
       const author = run.loadedTicket?.issue.authorUsername;
@@ -76,6 +78,7 @@ function blockComment(run: TicketRun, cause: BlockCause): string {
         sharedJobs: cause.sharedJobs,
         jobs: cause.jobs,
         triggerLabel: config.triggerLabel,
+        terms: run.terms,
       });
     case "generic":
       return blockedComment({
@@ -89,6 +92,7 @@ function blockComment(run: TicketRun, cause: BlockCause): string {
         mrUrl: run.state.mrUrl,
         mentions: [me],
         triggerLabel: config.triggerLabel,
+        terms: run.terms,
       });
   }
 }

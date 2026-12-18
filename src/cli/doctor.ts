@@ -6,10 +6,13 @@ import { promisify } from "node:util";
 import { loadConfig } from "../config/load.js";
 import { paths } from "../config/paths.js";
 import { runAgentSmokeTest } from "../app.js";
-import type { Config } from "../config/schema.js";
-import { glabToken, glabVersion, hostOf, type TokenProvider } from "../gitlab/glab-auth.js";
-import { checkProjectAccess, getUserDetails, InvalidTokenError } from "../gitlab/discovery.js";
-import { createGitLabRest, type GitLabRest } from "../gitlab/rest.js";
+import type { Config, ProjectConfig } from "../config/schema.js";
+import type { TokenProvider } from "../forge/auth.js";
+import { forgeCli, forgeToken, type ForgeCli } from "../forge/connect.js";
+import { createForgeDiscovery, type ForgeDiscovery } from "../forge/discovery.js";
+import { forgeTerms } from "../domain/forge-terms.js";
+import { InvalidTokenError, type ProjectAccessCheck } from "../gitlab/discovery.js";
+import { GITHUB_REQUIRED_SCOPE, GITHUB_WORKFLOW_SCOPE } from "../github/discovery.js";
 import { errorMessage } from "../engine/util.js";
 import { resolveClaudeExecutable } from "../agent/claude-path.js";
 import { resolveHome } from "../git/gitops.js";
@@ -40,17 +43,21 @@ export interface DoctorLine {
 }
 
 /**
- * Contrôle de la connexion GitLab, qui est celle de glab (ADR, amendements 1 et 2).
- * - glab connecté à l'hôte configuré (sinon rien d'autre n'est vérifié).
- * - Utilisateur : un Personal Access Token doit appartenir à l'utilisateur de la config ; un jeton de projet (bot)
- *   n'est pas comparé, puisque `gitlab.username` désigne l'humain à qui les MR sont assignées.
- * - Chaque projet suivi : accessible avec cette connexion, et scope `api` présent.
+ * Contrôle de la connexion à la forge, qui est celle de glab ou de gh (ADR, amendements 1, 2 et 12).
+ * - CLI connectée à l'hôte configuré (sinon rien d'autre n'est vérifié).
+ * - Utilisateur : un jeton personnel doit appartenir à l'utilisateur de la config ; un jeton sans utilisateur (jeton
+ *   de projet GitLab, GitHub App) n'est pas comparé, puisque `forge.username` désigne l'humain à qui les MR sont
+ *   assignées.
+ * - Chaque projet suivi : accessible avec cette connexion, avec les scopes nécessaires (GitLab : `api` ; GitHub :
+ *   `repo`, et `workflow` conseillé) et, sur GitHub, le droit de pousser.
  */
-export async function checkGitLabConnection(
+export async function checkForgeConnection(
   config: Config,
-  token: TokenProvider = glabToken(hostOf(config.gitlab.url)),
-  makeRest: (token: TokenProvider) => GitLabRest = (t) => createGitLabRest(config.gitlab.url, t),
+  token: TokenProvider = forgeToken(config.forge),
+  makeDiscovery: (token: TokenProvider) => ForgeDiscovery = (t) => createForgeDiscovery(config.forge.kind, config.forge.url, t),
 ): Promise<DoctorLine[]> {
+  const cli = forgeCli(config.forge.kind);
+  const terms = forgeTerms(config.forge.kind);
   const lines: DoctorLine[] = [];
   try {
     await token.get();
@@ -59,51 +66,80 @@ export async function checkGitLabConnection(
     lines.push({ level: "fail", msg: errorMessage(err) });
     return lines;
   }
-  const rest = makeRest(token);
+  const forge = makeDiscovery(token);
+  const { username, userId } = config.forge;
 
   try {
-    const id = await getUserDetails(rest);
+    const id = await forge.identity();
     if (id.kind === "project") {
+      const what = cli.kind === "github" ? "un jeton sans utilisateur (GitHub App)" : "un jeton de projet (bot)";
       lines.push({
         level: "ok",
-        msg: `glab utilise un jeton de projet (bot) : utilisateur non comparé, MR assignées à @${config.gitlab.username}`,
+        msg: `${cli.name} utilise ${what} : utilisateur non comparé, ${terms.mr} assignées à @${username}`,
       });
-    } else if (id.user.username !== config.gitlab.username || id.user.id !== config.gitlab.userId) {
+    } else if (id.user.username !== username || id.user.id !== userId) {
       lines.push({
         level: "warn",
-        msg: `glab est connecté en tant que ${id.user.username} (id ${id.user.id}), différent de la config (${config.gitlab.username}, id ${config.gitlab.userId})`,
+        msg: `${cli.name} est connecté en tant que ${id.user.username} (id ${id.user.id}), différent de la config (${username}, id ${userId})`,
       });
     } else {
-      lines.push({ level: "ok", msg: `glab est connecté en tant que @${id.user.username}` });
+      lines.push({ level: "ok", msg: `${cli.name} est connecté en tant que @${id.user.username}` });
     }
   } catch (err) {
-    lines.push({ level: "fail", msg: err instanceof InvalidTokenError ? err.message : `GitLab injoignable : ${errorMessage(err)}` });
+    lines.push({
+      level: "fail",
+      msg: err instanceof InvalidTokenError ? err.message : `${cli.forgeName} injoignable : ${errorMessage(err)}`,
+    });
     return lines;
   }
 
   for (const p of config.projects) {
     try {
-      const check = await checkProjectAccess(rest, p.id);
-      if (!check.accessible) {
-        lines.push({
-          level: "fail",
-          msg: `${p.name} : projet ${p.path} inaccessible avec la connexion glab (HTTP ${check.status ?? "?"})`,
-        });
-      } else if (check.scopes && !check.scopes.includes("api")) {
-        lines.push({
-          level: "fail",
-          msg: `${p.name} : le jeton glab n'a pas le scope « api » (scopes : ${check.scopes.join(", ") || "aucun"})`,
-        });
-      } else if (!check.scopes) {
-        lines.push({ level: "warn", msg: `${p.name} : projet accessible, scope « api » non vérifiable (connexion OAuth ?)` });
-      } else {
-        lines.push({ level: "ok", msg: `${p.name} : projet accessible, scope « api » présent` });
-      }
+      lines.push(projectAccessLine(cli, p, await forge.checkAccess(p.id)));
     } catch (err) {
-      lines.push({ level: "fail", msg: `${p.name} : GitLab injoignable : ${errorMessage(err)}` });
+      lines.push({ level: "fail", msg: `${p.name} : ${cli.forgeName} injoignable : ${errorMessage(err)}` });
     }
   }
   return lines;
+}
+
+function projectAccessLine(cli: ForgeCli, p: Pick<ProjectConfig, "name" | "path">, check: ProjectAccessCheck): DoctorLine {
+  if (!check.accessible) {
+    return {
+      level: "fail",
+      msg: `${p.name} : ${cli.kind === "github" ? "dépôt" : "projet"} ${p.path} inaccessible avec la connexion ${cli.name} (HTTP ${check.status ?? "?"})`,
+    };
+  }
+  const scopes = check.scopes;
+  if (cli.kind === "gitlab") {
+    if (scopes && !scopes.includes("api")) {
+      return { level: "fail", msg: `${p.name} : le jeton glab n'a pas le scope « api » (scopes : ${scopes.join(", ") || "aucun"})` };
+    }
+    if (!scopes) return { level: "warn", msg: `${p.name} : projet accessible, scope « api » non vérifiable (connexion OAuth ?)` };
+    return { level: "ok", msg: `${p.name} : projet accessible, scope « api » présent` };
+  }
+  if (check.canPush === false) {
+    return { level: "fail", msg: `${p.name} : le compte gh ne peut pas pousser sur ${p.path} (droit d'écriture requis)` };
+  }
+  if (scopes && !scopes.includes(GITHUB_REQUIRED_SCOPE)) {
+    return {
+      level: "fail",
+      msg: `${p.name} : le jeton gh n'a pas le scope « repo » (scopes : ${scopes.join(", ") || "aucun"}). Lance \`gh auth refresh -s repo\`.`,
+    };
+  }
+  if (scopes && !scopes.includes(GITHUB_WORKFLOW_SCOPE)) {
+    return {
+      level: "warn",
+      msg: `${p.name} : dépôt accessible, scope « workflow » absent : une modification de .github/workflows/ ne pourra pas être poussée (\`gh auth refresh -s workflow\`)`,
+    };
+  }
+  if (!scopes) {
+    return {
+      level: "warn",
+      msg: `${p.name} : dépôt accessible, scopes non vérifiables (jeton à grain fin ?) : il faut Contents, Issues, Pull requests, Actions et Workflows en écriture`,
+    };
+  }
+  return { level: "ok", msg: `${p.name} : dépôt accessible, scopes « repo » et « workflow » présents` };
 }
 
 /** Manifeste d'hôte natif installé par Claude Code pour l'extension Claude in Chrome. */
@@ -184,13 +220,17 @@ export async function doctorCommand(opts: { smoke?: boolean } = {}): Promise<voi
     report("fail", `git introuvable : ${errorMessage(err)}`);
   }
 
-  // 3. glab, puis connexion GitLab et projets
-  const glab = await glabVersion();
-  if (!glab) {
-    report("fail", "glab introuvable : installe la CLI GitLab (`brew install glab`), puis `glab auth login`");
+  // 3. CLI de la forge (glab ou gh), puis connexion et projets
+  const cli = forgeCli(config.forge.kind);
+  const cliVersion = await cli.version();
+  if (!cliVersion) {
+    report(
+      "fail",
+      `${cli.name} introuvable : installe la CLI ${cli.forgeName} (\`${cli.install}\`), puis \`${cli.name} ${cli.loginArgs(cli.host(config.forge.url)).join(" ")}\``,
+    );
   } else {
-    report("ok", glab);
-    for (const line of await checkGitLabConnection(config)) report(line.level, line.msg);
+    report("ok", cliVersion);
+    for (const line of await checkForgeConnection(config)) report(line.level, line.msg);
   }
 
   // 4. Claude Code

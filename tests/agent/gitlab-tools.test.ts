@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { GitLabApi } from "../../src/contracts.js";
 import type { ProjectConfig } from "../../src/config/schema.js";
-import { createGitLabReadServer, gitlabReadTools } from "../../src/agent/gitlab-tools.js";
+import { createGitLabReadServer, forgeMcpServerName, gitlabReadTools } from "../../src/agent/gitlab-tools.js";
+import { GITHUB_TERMS } from "../../src/domain/forge-terms.js";
 
 const project = { name: "webapp", id: 42, path: "g/webapp" } as ProjectConfig;
 
@@ -117,5 +118,17 @@ describe("gitlabReadTools", () => {
     const server = createGitLabReadServer(api, project);
     expect(server.type).toBe("sdk");
     expect(server.name).toBe("gitlab");
+  });
+
+  it("sur GitHub : serveur nommé github, mêmes outils, vocabulaire des PR (ADR, amendement 12)", async () => {
+    const { api } = fakeGitLab();
+    expect(forgeMcpServerName("github")).toBe("github");
+    expect(createGitLabReadServer(api, project, "github").name).toBe("github");
+    const tools = gitlabReadTools(api, project, GITHUB_TERMS);
+    expect(tools.map((t) => t.name)).toEqual(["search_issues", "get_issue", "get_issue_closing_mrs", "get_mr_diff"]);
+    expect(tools[0]!.description).toContain("projet GitHub");
+    expect(tools[2]!.description).toContain("pull requests");
+    const mrs = await tools.find((t) => t.name === "get_issue_closing_mrs")!.handler({ iid: 7 } as never, {});
+    expect(textOf(mrs)).toContain("#3 [merged");
   });
 });

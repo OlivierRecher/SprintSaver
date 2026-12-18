@@ -1,7 +1,7 @@
 {
   "name": "sprintsaver",
   "version": "0.1.0",
-  "description": "Prend en charge les tickets GitLab étiquetés auto::ready et livre une MR prête à relire, via le Claude Agent SDK.",
+  "description": "Prend en charge les tickets GitLab ou GitHub étiquetés auto::ready et livre une MR (ou PR) prête à relire, via le Claude Agent SDK.",
   "type": "module",
   "private": true,
   "bin": {

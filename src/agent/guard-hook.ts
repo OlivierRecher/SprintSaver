@@ -3,8 +3,8 @@
  *
  * Les sessions tournent en `bypassPermissions` : ce hook est le seul garde-fou. Il refuse :
  * - sur `Bash` : toute commande git qui touche au réseau ou au remote, `git -C <ailleurs>`, `git commit`
- *   et `git rebase` dans le worktree (c'est l'orchestrateur qui commite et rebase), `glab`, les appels
- *   réseau (curl, wget, ssh…) vers GitLab, et les écritures/suppressions manifestement hors du worktree ;
+ *   et `git rebase` dans le worktree (c'est l'orchestrateur qui commite et rebase), `glab`, `gh`, les appels
+ *   réseau (curl, wget, ssh…) vers GitLab ou GitHub, et les écritures/suppressions manifestement hors du worktree ;
  * - sur `Write` / `Edit` / `MultiEdit` / `NotebookEdit` : tout chemin résolu hors du worktree ;
  * - sur le navigateur (Claude in Chrome, ADR amendement 4) : toute navigation hors de l'hôte local, y compris
  *   dans un `browser_batch`, et les outils qui envoient un fichier ou téléchargent (`file_upload`,
@@ -442,6 +442,8 @@ function evaluateGit(args: string[], cwd: string | null, worktree: string, roots
 // Règles Bash
 // ---------------------------------------------------------------------------
 
+/** API et site de GitHub (github.com, api.github.com, `<sous-domaine>.ghe.com`), pas les contenus bruts publics. */
+const GITHUB_HOST_RE = /(^|[/@.])(api\.)?(github\.com|[a-z0-9-]+\.ghe\.com)([/:]|$)/i;
 const NETWORK_TOOLS = new Set(["curl", "wget", "http", "https", "xh", "httpie", "ssh", "scp", "sftp", "nc", "ncat", "telnet"]);
 /** Commandes qui écrivent ou suppriment chacun de leurs arguments. */
 const WRITE_ALL_ARGS = new Set(["rm", "rmdir", "unlink", "shred", "truncate", "chmod", "chown", "chgrp", "touch", "mkdir", "tee", "mv"]);
@@ -524,15 +526,19 @@ function evaluateBash(fullCommand: string, worktree: string, roots: string[], de
       if (!d.allow) return d;
       continue;
     }
-    if (name === "glab") {
+    if (name === "glab" || name === "gh") {
+      const forge = name === "gh" ? "GitHub" : "GitLab";
       return deny(
-        "`glab` est interdit : les sessions ont un accès GitLab en lecture seule via les outils MCP `gitlab` (search_issues, get_issue, get_issue_closing_mrs, get_mr_diff).",
+        `\`${name}\` est interdit : les sessions ont un accès ${forge} en lecture seule via les outils MCP \`${name === "gh" ? "github" : "gitlab"}\` (search_issues, get_issue, get_issue_closing_mrs, get_mr_diff).`,
       );
     }
-    if (NETWORK_TOOLS.has(name) && args.some((a) => /gitlab/i.test(a))) {
-      return deny(
-        `\`${name}\` vers GitLab est interdit : utilise les outils MCP \`gitlab\` en lecture seule. Seul l'orchestrateur écrit sur GitLab.`,
-      );
+    if (NETWORK_TOOLS.has(name)) {
+      const forge = args.some((a) => /gitlab/i.test(a)) ? "GitLab" : args.some((a) => GITHUB_HOST_RE.test(a)) ? "GitHub" : undefined;
+      if (forge) {
+        return deny(
+          `\`${name}\` vers ${forge} est interdit : utilise les outils MCP \`${forge.toLowerCase()}\` en lecture seule. Seul l'orchestrateur écrit sur ${forge}.`,
+        );
+      }
     }
 
     let targets: string[] = [];

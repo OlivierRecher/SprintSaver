@@ -30,6 +30,7 @@ import { OPUS, type AgentPhase, type ProjectConfig, type TicketType } from "../c
 import { ticketKey } from "../config/paths.js";
 import { log } from "../log.js";
 import { statusNoteBody } from "../domain/status-note.js";
+import { forgeTerms, type ForgeTerms } from "../domain/forge-terms.js";
 import type * as P from "../phases/prompts.js";
 import type { TicketProcessorDeps } from "./processor.js";
 import { StopRequested, TicketBlocked, toBlockCause } from "./errors.js";
@@ -117,6 +118,11 @@ export class TicketRun {
 
   get limits() {
     return this.deps.config.limits;
+  }
+
+  /** Vocabulaire de la forge dans les textes postés (MR ou PR). */
+  get terms(): ForgeTerms {
+    return forgeTerms(this.deps.config.forge.kind);
   }
 
   /** Apports des plugins (ADR, amendement 9). */
@@ -343,7 +349,13 @@ export class TicketRun {
   /** Commentaire de statut du ticket, créé une fois puis mis à jour en place. Ne bloque jamais le traitement. */
   async refreshStatusNote(running?: TicketPhase): Promise<void> {
     const { gitlab } = this.deps;
-    const body = statusNoteBody({ state: this.state, running, rework: this.state.rework !== undefined, limits: this.limits });
+    const body = statusNoteBody({
+      state: this.state,
+      running,
+      rework: this.state.rework !== undefined,
+      limits: this.limits,
+      terms: this.terms,
+    });
     try {
       const id = this.state.statusNoteId;
       if (id !== undefined) {
