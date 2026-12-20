@@ -1,4 +1,5 @@
 /** Commentaire de statut d'un ticket, mis à jour en place à chaque phase (ADR, amendement 8). */
+import type { TicketEffort } from "../config/effort.js";
 import { TICKET_PHASES, type TicketPhase, type TicketState } from "../contracts.js";
 import { codeSpan, oneLine } from "./markdown.js";
 import { SIGNATURE } from "./comments.js";
@@ -28,6 +29,8 @@ export interface StatusNoteInput {
   /** Retouche d'une MR livrée en cours (`fix`). */
   rework?: boolean;
   limits: { testFix: number; review: number; ci: number };
+  /** Niveau d'effort du ticket (ADR, amendement 13). */
+  effort?: TicketEffort;
   /** Vocabulaire de la forge (défaut : GitLab). */
   terms?: ForgeTerms;
 }
@@ -62,6 +65,7 @@ export function statusNoteBody(input: StatusNoteInput): string {
   const minutes = Math.round((state.activeMs ?? 0) / 60_000);
   const facts = [
     `${minutes} min`,
+    ...(input.effort ? [`effort ${input.effort}`] : []),
     `test/fix ${state.counters.testFix}/${input.limits.testFix}`,
     `review ${state.counters.review}/${input.limits.review}`,
     `CI ${state.counters.ci}/${input.limits.ci}`,

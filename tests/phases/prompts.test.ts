@@ -4,6 +4,7 @@ import {
   MAX_DIFF_CHARS,
   MAX_LOG_CHARS,
   buildAnalysePrompt,
+  buildPrecedentCheckPrompt,
   buildCiFixPrompt,
   buildImplementPrompt,
   buildMrWriteupPrompt,
@@ -18,6 +19,7 @@ import {
   buildWriteTestsPrompt,
   diffFiles,
   diffSection,
+  precedentDiffText,
   truncateHead,
   truncateTail,
   type TicketContext,
@@ -67,8 +69,8 @@ const analysis: AnalysisResult = {
     { index: 1, text: "joli", checkedInitially: false, testable: false, reason: "subjectif" },
   ],
   precedents: [
-    { ref: "#3", relevant: true, why: "même calcul" },
-    { ref: "#4", relevant: false, why: "autre module" },
+    { ref: "#3", match: "context", why: "même calcul", mrs: [], commits: [], explicit: false },
+    { ref: "#4", match: "none", why: "autre module", mrs: [], commits: [], explicit: false },
   ],
   assumptions: ["arrondi au centime"],
   blockingQuestions: [],
@@ -118,7 +120,7 @@ describe("phases d'ingénierie", () => {
     expect(b.prompt).toContain("reproduit le défaut");
     expect(b.context).toContain("Corriger l'arrondi.");
     expect(b.context).toContain("non testable : subjectif");
-    expect(b.context).toContain("#3 : même calcul");
+    expect(b.context).toContain("#3 (contexte) : même calcul");
     expect(b.context).not.toContain("#4");
   });
 
@@ -352,5 +354,61 @@ describe("commandes /saver : consignes et retouches de MR", () => {
     const { prompt } = buildReworkPrompt({ ticket, analysis, tests, threads: [], guidance: "ajoute un test" });
     expect(prompt).not.toContain("Fils de discussion");
     expect(prompt).toContain("ajoute un test");
+  });
+});
+
+describe("précédents (amendement 14)", () => {
+  const reused: AnalysisResult = {
+    ...analysis,
+    precedents: [{ ref: "#3", match: "same-fix", why: "même arrondi", mrs: [45], commits: [], explicit: false }],
+    reuse: { refs: ["#3"], diff: "diff --git a/src/cart.ts b/src/cart.ts\n+Math.round" },
+  };
+
+  it("la solution reprise va aux phases de code et à la review, pas à la rédaction de la MR", () => {
+    for (const ctx of [
+      buildWriteTestsPrompt({ ticket, analysis: reused }).context,
+      buildImplementPrompt({ ticket, analysis: reused, tests }).context,
+      buildTestFixPrompt({ ticket, analysis: reused, tests, command: "t", output: "o", exitCode: 1, timedOut: false, iteration: 1 })
+        .context,
+      buildReviewPrompt({ ticket, analysis: reused, diff: "d", mode: "full" }).context,
+    ]) {
+      expect(ctx).toContain("# Solution à reprendre");
+      expect(ctx).toContain("+Math.round");
+      expect(ctx).toContain("#3 (solution reprise) : même arrondi");
+    }
+    const writeup = buildMrWriteupPrompt({ ticket, analysis: reused, tests, proofs: [], nits: [], diff: "d" }).context;
+    expect(writeup).not.toContain("# Solution à reprendre");
+    expect(writeup).toContain("#3 (solution reprise)");
+    expect(buildImplementPrompt({ ticket, analysis, tests }).context).not.toContain("Solution à reprendre");
+  });
+
+  it("une solution écartée est signalée pour ne pas être reprise", () => {
+    const abandoned: AnalysisResult = { ...analysis, reuseAbandoned: { refs: ["#3"], reason: "les tests ne passent pas" } };
+    const ctx = buildImplementPrompt({ ticket, analysis: abandoned, tests }).context;
+    expect(ctx).toContain("La solution de #3 a été reprise puis écartée : les tests ne passent pas.");
+    expect(ctx).toContain("ne reprends pas cette solution");
+  });
+
+  it("vérification : chaque précédent douteux avec son diff", () => {
+    const doubt = { ref: "#7", match: "doubt" as const, why: "même message", mrs: [8], commits: ["abc1234"], explicit: false };
+    const b = buildPrecedentCheckPrompt({ ticket, analysis, toCheck: [{ precedent: doubt, diff: "diff --git a/x b/x\n+y" }] });
+    expect(b.prompt).toContain("## #7");
+    expect(b.prompt).toContain("Pourquoi l'analyse doute : même message");
+    expect(b.prompt).toContain("MR 8, commit abc1234");
+    expect(b.prompt).toContain("+y");
+    expect(b.context).toContain("Corriger l'arrondi.");
+    const none = buildPrecedentCheckPrompt({ ticket, analysis, toCheck: [{ precedent: doubt, diff: "" }] });
+    expect(none.prompt).toContain("diff indisponible");
+  });
+
+  it("diff des précédents : titres, fichiers générés omis, borné", () => {
+    const text = precedentDiffText([
+      { title: "#3 : MR !45", diff: "diff --git a/src/a.ts b/src/a.ts\n+a\n" },
+      { title: "#3 : commit abc", diff: "diff --git a/package-lock.json b/package-lock.json\n+lock\n" },
+    ]);
+    expect(text).toContain("# #3 : MR !45\ndiff --git a/src/a.ts");
+    expect(text).toContain("diff omis : lockfile");
+    expect(text).not.toContain("+lock");
+    expect(precedentDiffText([{ title: "t", diff: "x".repeat(500) }], 100)).toContain("tronqué");
   });
 });

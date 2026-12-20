@@ -1,4 +1,5 @@
 /** Textes des commentaires postés sur le ticket (français, markdown GitLab ou GitHub). ADR § 4, amendement 12. */
+import type { TicketEffort } from "../config/effort.js";
 import type { AnalysisResult } from "../contracts.js";
 import { GITLAB_TERMS, type ForgeTerms } from "./forge-terms.js";
 import { codeSpan, escapeHtml, fenceFor, listItem, mentionList, oneLine } from "./markdown.js";
@@ -22,6 +23,15 @@ export function pickupComment(analysis: AnalysisResult, branch: string, opts: { 
   const blocks: string[] = [head.join(" · ")];
 
   if (analysis.summary.trim() !== "") blocks.push(analysis.summary.trim());
+  if (analysis.reuse) {
+    const sure = analysis.precedents.filter((p) => analysis.reuse?.refs.includes(p.ref));
+    blocks.push(
+      [
+        `**Solution reprise** de ${analysis.reuse.refs.map(oneLine).join(", ")} : même cause, même zone.`,
+        ...sure.map((p) => `- ${oneLine(p.ref)}${oneLine(p.why) ? ` : ${oneLine(p.why)}` : ""}`),
+      ].join("\n"),
+    );
+  }
   if (untestable.length > 0) {
     blocks.push(
       [
@@ -46,7 +56,8 @@ export function pickupComment(analysis: AnalysisResult, branch: string, opts: { 
       ),
     );
   }
-  const precedents = analysis.precedents.filter((p) => p.relevant);
+  // Les précédents dont la solution est reprise sont affichés plus haut.
+  const precedents = analysis.precedents.filter((p) => p.match === "context" || (p.match === "same-fix" && !analysis.reuse));
   if (precedents.length > 0) {
     blocks.push(
       collapsible(
@@ -63,6 +74,13 @@ export function pickupComment(analysis: AnalysisResult, branch: string, opts: { 
   return finish(blocks);
 }
 
+/** Solution d'un précédent écartée pendant le traitement (ADR, amendement 14). */
+export function reuseAbandonedComment(refs: string[], reason: string): string {
+  return finish([
+    `**Solution de ${refs.map(oneLine).join(", ")} écartée** : ${oneLine(reason)}. L'implémentation repart de zéro, sans elle.`,
+  ]);
+}
+
 /** Bloc repliable (GitLab et GitHub) : le titre reste visible, le détail s'ouvre au clic. */
 function collapsible(summary: string, lines: string[]): string {
   return [`<details><summary>${escapeHtml(summary)}</summary>`, "", ...lines, "", "</details>"].join("\n");
@@ -70,7 +88,15 @@ function collapsible(summary: string, lines: string[]): string {
 
 /** Pied des commentaires de blocage : où est le travail et comment relancer. */
 function relaunchLine(
-  input: { branch: string; mrUrl?: string; triggerLabel?: string; skipCi?: boolean; skipReview?: boolean; terms?: ForgeTerms },
+  input: {
+    branch: string;
+    mrUrl?: string;
+    triggerLabel?: string;
+    skipCi?: boolean;
+    skipReview?: boolean;
+    raiseEffort?: TicketEffort;
+    terms?: ForgeTerms;
+  },
   unblock: string,
 ): string {
   const mr = (input.terms ?? GITLAB_TERMS).mr;
@@ -79,6 +105,11 @@ function relaunchLine(
     `${where}. ${unblock}, puis répondez ${codeSpan("/saver retry")} (ou remettez ${codeSpan(input.triggerLabel ?? DEFAULT_TRIGGER_LABEL)}).`,
   ];
   const alternatives: string[] = [];
+  if (input.raiseEffort) {
+    alternatives.push(
+      `${codeSpan(`/saver effort ${input.raiseEffort}`)} avant ${codeSpan("/saver retry")} reprend au niveau d'effort ${input.raiseEffort} (plafonds plus hauts, modèles plus forts)`,
+    );
+  }
   if (input.skipCi) alternatives.push(`${codeSpan("/saver skip ci")} livre sans CI verte`);
   if (input.skipReview) alternatives.push(`${codeSpan("/saver skip review")} saute la review`);
   if (alternatives.length > 0) lines.push(`${alternatives.join(", ")}.`);
@@ -138,6 +169,8 @@ export function blockedComment(input: {
   skipCi?: boolean;
   /** Blocage de la boucle de review : propose `/saver skip review`. */
   skipReview?: boolean;
+  /** Plafond du niveau d'effort atteint : propose de reprendre à ce niveau (ADR, amendement 13). */
+  raiseEffort?: TicketEffort;
   /** Label déclencheur (défaut `auto::ready`). */
   triggerLabel?: string;
   /** Vocabulaire de la forge (défaut : GitLab). */

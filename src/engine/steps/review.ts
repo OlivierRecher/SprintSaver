@@ -52,22 +52,21 @@ export async function reviewLoop(run: TicketRun, initialMode: P.ReviewMode, conf
     const ticket = await run.ticketContext();
     const findings: Finding[] = [];
     if (!skipReview) {
-      const review = await run.runAgent(
-        "review",
-        ReviewOutput,
-        P.buildReviewPrompt({ ticket, analysis, diff, mode, conflictedFiles }),
-        (o) => findingFacts(o.findings, mode),
-      );
-      findings.push(...review.output.findings.map((f) => ({ ...f })));
-      // Reviewers des plugins (ADR, amendement 9) : même diff, même sortie, chacun guidé par son angle.
-      for (const r of run.extensions.reviewers(run.project.name)) {
-        const extra = await run.runAgent(
-          "review",
-          ReviewOutput,
-          P.buildReviewPrompt({ ticket, analysis, diff, mode, conflictedFiles }),
-          (o) => findingFacts(o.findings, mode, r.name),
-          { extraSkills: [reviewerSkill(r)] },
+      const prompt = P.buildReviewPrompt({ ticket, analysis, diff, mode, conflictedFiles });
+      // Niveau d'effort (ADR, amendement 13) : sessions de review indépendantes, chacune sans le contexte des autres.
+      const { reviewSessions, pluginReviewers } = run.effort.steps;
+      for (let n = 1; n <= reviewSessions; n++) {
+        const review = await run.runAgent("review", ReviewOutput, prompt, (o) =>
+          findingFacts(o.findings, mode, reviewSessions > 1 ? `session ${n}/${reviewSessions}` : undefined),
         );
+        findings.push(...review.output.findings.map((f) => ({ ...f })));
+      }
+      // Reviewers des plugins (ADR, amendement 9) : même diff, même sortie, chacun guidé par son angle.
+      const reviewers = pluginReviewers ? run.extensions.reviewers(run.project.name) : [];
+      for (const r of reviewers) {
+        const extra = await run.runAgent("review", ReviewOutput, prompt, (o) => findingFacts(o.findings, mode, r.name), {
+          extraSkills: [reviewerSkill(r)],
+        });
         findings.push(...extra.output.findings.map((f) => ({ ...f, description: `[${r.name}] ${f.description}` })));
       }
     }
@@ -105,10 +104,10 @@ export async function reviewLoop(run: TicketRun, initialMode: P.ReviewMode, conf
       }
     }
 
-    const blocking = findings.filter((f) => f.severity === "blocking");
+    const blocking = dedupeFindings(findings.filter((f) => f.severity === "blocking"));
     const nits = findings.filter((f) => f.severity !== "blocking");
     if (blocking.length === 0) {
-      state.nits = mode === "full" ? nits : dedupeFindings([...state.nits, ...nits]);
+      state.nits = dedupeFindings(mode === "full" ? nits : [...state.nits, ...nits]);
       if (proofs) {
         state.proofs = proofs;
         state.proofsStale = false;
@@ -123,6 +122,7 @@ export async function reviewLoop(run: TicketRun, initialMode: P.ReviewMode, conf
     if (state.counters.review > limits.review) {
       throw new TicketBlocked({
         kind: "generic",
+        limit: true,
         reason: `plafond d'itérations de review atteint (${limits.review})`,
         details: blocking.map((f) =>
           shortFact(`${f.file ? `${f.file}${f.line !== undefined ? `:${f.line}` : ""} : ` : ""}${f.description}`, 300),

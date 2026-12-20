@@ -108,6 +108,7 @@ export async function resumeBlocked(run: TicketRun, previous: TicketState, guida
     proofsStale: _stale,
     priorCommits: _prior,
     deliverySteps: _delivery,
+    reuseStart: _reuseStart,
     ...rest
   } = previous;
   run.begin({
@@ -172,6 +173,7 @@ export async function resumeFrom(run: TicketRun, previous: TicketState, from: Re
     ciAccepted: _accepted,
     pendingRebaseReview: _rebase,
     deliverySteps: _delivery,
+    reuseStart: _reuseStart,
     ...rest
   } = previous;
   const toCi = from === "ci";

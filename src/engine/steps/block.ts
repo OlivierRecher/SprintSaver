@@ -3,6 +3,7 @@
  * propose la commande utile, MR mise à jour.
  */
 import { existsSync } from "node:fs";
+import { TICKET_EFFORTS, type TicketEffort } from "../../config/effort.js";
 import { baseCiBrokenComment, blockedComment, needsInfoComment } from "../../domain/comments.js";
 import { log } from "../../log.js";
 import type { BlockCause } from "../errors.js";
@@ -88,6 +89,7 @@ function blockComment(run: TicketRun, cause: BlockCause): string {
         output: cause.output,
         skipCi: cause.ci === true,
         skipReview: cause.review === true,
+        raiseEffort: cause.limit ? higherEffort(run.effort.level) : undefined,
         branch: run.state.branch,
         mrUrl: run.state.mrUrl,
         mentions: [me],
@@ -95,6 +97,11 @@ function blockComment(run: TicketRun, cause: BlockCause): string {
         terms: run.terms,
       });
   }
+}
+
+/** Niveau d'effort au-dessus de celui du ticket, proposé quand un plafond est atteint ; aucun au niveau le plus haut. */
+function higherEffort(level: TicketEffort): TicketEffort | undefined {
+  return TICKET_EFFORTS[TICKET_EFFORTS.indexOf(level) + 1];
 }
 
 /** Blocage de la boucle CI (base cassée, plafond, pipeline annulé ou trop long). */

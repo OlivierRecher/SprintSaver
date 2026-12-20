@@ -35,7 +35,8 @@ export async function showcase(
   diff: string,
 ): Promise<Showcase> {
   const dataChanges = writeup.dataChanges.filter((d) => d.subject.trim() !== "" && (d.before.trim() !== "" || d.after.trim() !== ""));
-  if (!writeup.changeKinds.includes("ui") || !run.deps.config.screenshots.enabled) return { captures: [], dataChanges };
+  const enabled = run.deps.config.screenshots.enabled && run.effort.steps.screenshots;
+  if (!writeup.changeKinds.includes("ui") || !enabled) return { captures: [], dataChanges };
   const screens = writeup.uiScreens.filter((s) => s.label.trim() !== "").slice(0, MAX_UI_SCREENS);
   if (screens.length === 0) {
     return { captures: [], capturesMissing: "aucun écran à capturer n'a été désigné", dataChanges };

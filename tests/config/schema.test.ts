@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
-import { ConfigSchema, migrateLegacyConfig, ProjectConfigSchema } from "../../src/config/schema.js";
+import { effortLevelSettings, sessionSettings } from "../../src/config/effort.js";
+import { ConfigSchema, migrateLegacyConfig, ProjectConfigSchema, type AgentPhase } from "../../src/config/schema.js";
 
 const status = { mode: "labels", inProgress: "a", inReview: "b", blocked: "c" };
 const project = (id: number, extra: object = {}) => ({
@@ -96,17 +97,18 @@ describe("statuts : une cible par rôle", () => {
 
 describe("captures avant/après (ADR, amendement 3)", () => {
   it("activées par défaut, désactivables ; phase ui-captures sur Sonnet", async () => {
-    const { modelFor, SONNET } = await import("../../src/config/schema.js");
+    const { SONNET } = await import("../../src/config/schema.js");
     const config = ConfigSchema.parse({ forge: { username: "o", userId: 5 } });
     expect(config.screenshots).toEqual({ enabled: true });
     expect(ConfigSchema.parse({ forge: { username: "o", userId: 5 }, screenshots: { enabled: false } }).screenshots.enabled).toBe(false);
-    expect(modelFor(config, "ui-captures")).toBe(SONNET);
+    expect(effortLevelSettings(config, "medium").phases["ui-captures"].model).toBe(SONNET);
   });
 });
 
 describe("Claude in Chrome (ADR, amendement 4)", () => {
   it("activé par défaut pour ui-captures et review, réglable", async () => {
-    const { chromeFor } = await import("../../src/config/schema.js");
+    const chromeFor = (c: ReturnType<typeof ConfigSchema.parse>, phase: AgentPhase) =>
+      sessionSettings(c, effortLevelSettings(c, "medium"), phase).chrome;
     const config = ConfigSchema.parse({ forge: { username: "o", userId: 5 } });
     expect(config.chrome).toEqual({ enabled: true, phases: ["ui-captures", "review"] });
     expect(chromeFor(config, "review")).toBe(true);
@@ -155,7 +157,7 @@ describe("commandes /saver (ADR, amendement 8)", () => {
   });
 
   it("la phase rework tourne sur Opus", async () => {
-    const { modelFor, OPUS } = await import("../../src/config/schema.js");
-    expect(modelFor(ConfigSchema.parse({ forge: { username: "o", userId: 5 } }), "rework")).toBe(OPUS);
+    const { OPUS } = await import("../../src/config/schema.js");
+    expect(effortLevelSettings(ConfigSchema.parse({ forge: { username: "o", userId: 5 } }), "medium").phases.rework.model).toBe(OPUS);
   });
 });

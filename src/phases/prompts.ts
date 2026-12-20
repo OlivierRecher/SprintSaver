@@ -9,12 +9,25 @@
  * Les sessions de review et de vérification des critères sont indépendantes : elles ne reçoivent jamais
  * le résumé de l'implémenteur.
  */
-import type { AnalysisResult, Criterion, CriterionProof, Finding, Issue, MrThread, Note, PhaseSummary, TestEntry } from "../contracts.js";
+import type {
+  AnalysisResult,
+  Criterion,
+  CriterionProof,
+  Finding,
+  Issue,
+  MrThread,
+  Note,
+  PhaseSummary,
+  Precedent,
+  TestEntry,
+} from "../contracts.js";
 import type { TicketType } from "../config/schema.js";
 
 export const MAX_DIFF_CHARS = 80_000;
 export const MAX_LOG_CHARS = 20_000;
 export const MAX_LINKED_DESCRIPTION_CHARS = 4_000;
+/** Diff total des solutions de précédents transmis aux sessions (amendement 14). */
+export const MAX_PRECEDENT_DIFF_CHARS = 30_000;
 
 export interface PromptBundle {
   prompt: string;
@@ -123,15 +136,7 @@ export function isGeneratedFile(path: string, diffChars = 0): boolean {
  */
 export function diffSection(diff: string, defaultBranch: string, max = MAX_DIFF_CHARS): string {
   const files = splitDiffByFile(diff);
-  const omitted: string[] = [];
-  const kept = files.map((f) => {
-    if (f.path && isGeneratedFile(f.path, f.text.length)) {
-      omitted.push(f.path);
-      return `diff --git a/${f.path} b/${f.path}\n# fichier ${f.path} modifié (diff omis : lockfile ou fichier généré)\n`;
-    }
-    return f.text;
-  });
-  const filtered = kept.join("");
+  const { text: filtered, omitted } = omitGeneratedDiffs(diff);
   const lines = ["## Diff", "", fenced(truncateHead(filtered, max), "diff")];
   if (omitted.length > 0) {
     lines.push("", `Diff omis (lockfiles / fichiers générés) : ${omitted.map((p) => `\`${p}\``).join(", ")}.`);
@@ -149,6 +154,19 @@ export function diffSection(diff: string, defaultBranch: string, max = MAX_DIFF_
     );
   }
   return lines.join("\n");
+}
+
+/** Remplace le diff des lockfiles et fichiers générés par une ligne. */
+export function omitGeneratedDiffs(diff: string): { text: string; omitted: string[] } {
+  const omitted: string[] = [];
+  const kept = splitDiffByFile(diff).map((f) => {
+    if (f.path && isGeneratedFile(f.path, f.text.length)) {
+      omitted.push(f.path);
+      return `diff --git a/${f.path} b/${f.path}\n# fichier ${f.path} modifié (diff omis : lockfile ou fichier généré)\n`;
+    }
+    return f.text;
+  });
+  return { text: kept.join(""), omitted };
 }
 
 function fenced(text: string, lang = ""): string {
@@ -250,11 +268,50 @@ export function analysisBlock(analysis: AnalysisResult): string {
   if (analysis.assumptions.length > 0) {
     out.push("", "## Hypothèses retenues", "", ...analysis.assumptions.map((a) => `- ${a}`));
   }
-  const relevant = analysis.precedents.filter((p) => p.relevant);
-  if (relevant.length > 0) {
-    out.push("", "## Précédents retenus", "", ...relevant.map((p) => `- ${p.ref} : ${p.why}`));
+  const kept = analysis.precedents.filter((p) => p.match === "same-fix" || p.match === "context");
+  if (kept.length > 0) {
+    out.push("", "## Précédents retenus", "", ...kept.map((p) => `- ${p.ref} (${PRECEDENT_ROLE[p.match]}) : ${p.why}`));
+  }
+  if (analysis.reuseAbandoned) {
+    out.push(
+      "",
+      "## Solution de précédent écartée",
+      "",
+      `La solution de ${analysis.reuseAbandoned.refs.join(", ")} a été reprise puis écartée : ${analysis.reuseAbandoned.reason}.`,
+      "L'implémentation est repartie de zéro : ne reprends pas cette solution, cherche la cause dans le code actuel.",
+    );
   }
   return out.join("\n");
+}
+
+const PRECEDENT_ROLE: Record<Precedent["match"], string> = {
+  "same-fix": "solution reprise",
+  doubt: "à vérifier",
+  context: "contexte",
+  none: "écarté",
+};
+
+/**
+ * Solution d'un précédent sûr (amendement 14) : son diff, pour les phases de code et la review. L'implémentation
+ * reprend l'approche en l'adaptant au code actuel ; la review vérifie qu'elle la suit ou que l'écart est justifié.
+ */
+export function reuseBlock(analysis: AnalysisResult): string | null {
+  const reuse = analysis.reuse;
+  if (!reuse) return null;
+  return [
+    "# Solution à reprendre",
+    "",
+    `L'analyse a établi que ce ticket a la même cause et touche la même zone que ${reuse.refs.join(", ")}. Le diff de leur solution suit.`,
+    "Le code de ce ticket reprend cette approche en l'adaptant au code actuel (fichiers déplacés, noms ou API qui ont changé). Tout écart doit être justifié.",
+    "",
+    reuse.diff.trim() ? fenced(reuse.diff, "diff") : "(diff indisponible : lis-le avec `get_mr_diff` ou `git show`)",
+  ].join("\n");
+}
+
+/** Diffs des précédents, bornés à `max` au total, avec un titre par MR ou commit. */
+export function precedentDiffText(parts: { title: string; diff: string }[], max = MAX_PRECEDENT_DIFF_CHARS): string {
+  const text = parts.map((p) => `# ${p.title}\n${omitGeneratedDiffs(p.diff).text.trim()}`).join("\n\n");
+  return truncateHead(text, max);
 }
 
 export function testsBlock(tests: TestEntry[], title = "# Tests écrits pour ce ticket"): string {
@@ -280,8 +337,14 @@ function join(...blocks: (string | null | undefined | false)[]): string {
   return blocks.filter((b): b is string => typeof b === "string" && b.trim() !== "").join("\n\n---\n\n");
 }
 
-function engineeringContext(ticket: TicketContext, analysis: AnalysisResult, tests?: TestEntry[]): string {
-  return join(ticketBlock(ticket), criteriaBlock(analysis.criteria), analysisBlock(analysis), tests && testsBlock(tests));
+function engineeringContext(ticket: TicketContext, analysis: AnalysisResult, tests?: TestEntry[], opts: { reuse?: boolean } = {}): string {
+  return join(
+    ticketBlock(ticket),
+    criteriaBlock(analysis.criteria),
+    analysisBlock(analysis),
+    opts.reuse !== false && reuseBlock(analysis),
+    tests && testsBlock(tests),
+  );
 }
 
 function isCiOnly(ticket: TicketContext): boolean {
@@ -328,7 +391,7 @@ export function buildAnalysePrompt(input: {
     "Phase : analyse du ticket décrit dans le contexte.",
     "",
     "1. Lis la description, tous les commentaires, les images jointes et les tickets liés.",
-    "2. Cherche des précédents (tickets fermés, MR mergées, historique git) selon ton skill, et juge leur pertinence.",
+    "2. Cherche des précédents (tickets fermés, MR mergées, historique git) selon ton skill, et classe chacun : `same-fix`, `doubt`, `context` ou `none`.",
     input.criteria.length > 0
       ? `3. Classe chacune des ${input.criteria.length} cases à cocher (index 0 à ${input.criteria.length - 1}) en testable ou non testable, avec une raison d'une ligne. Une entrée par index, sans en omettre.`
       : "3. Le ticket n'a aucune case à cocher : laisse `criteria` vide et déduis le comportement attendu de la description et des commentaires.",
@@ -340,6 +403,45 @@ export function buildAnalysePrompt(input: {
     "Ne modifie aucun fichier du dépôt pendant cette phase.",
   ].join("\n");
   return { prompt, context: join(ticketBlock(input.ticket), criteriaBlock(input.criteria)) };
+}
+
+/** Précédent à vérifier, avec le diff de sa solution lu par l'orchestrateur. */
+export interface PrecedentToCheck {
+  precedent: Precedent;
+  diff: string;
+}
+
+export function buildPrecedentCheckPrompt(input: {
+  ticket: TicketContext;
+  analysis: AnalysisResult;
+  toCheck: PrecedentToCheck[];
+}): PromptBundle {
+  const lines = [
+    "Phase : vérification des précédents dont l'analyse doute.",
+    "",
+    "L'analyse de ce ticket (dans le contexte) a trouvé des précédents qui ressemblent au ticket sans pouvoir confirmer que leur solution s'applique.",
+    "Pour chacun, décide : `same-fix` si la solution passée traite la même cause dans la même zone et s'applique au code actuel, `context` sinon.",
+    "Ne modifie aucun fichier.",
+  ];
+  for (const { precedent: p, diff } of input.toCheck) {
+    lines.push("", `## ${p.ref}`, "", `Pourquoi l'analyse doute : ${p.why}`);
+    const sources = [...p.mrs.map((m) => `MR ${m}`), ...p.commits.map((c) => `commit ${c}`)];
+    if (sources.length > 0) lines.push(`Solution portée par : ${sources.join(", ")}.`);
+    lines.push(
+      "",
+      diff.trim()
+        ? fenced(diff, "diff")
+        : "(diff indisponible : lis la solution avec `get_issue_closing_mrs`, `get_mr_diff` ou `git show`)",
+    );
+  }
+  lines.push(
+    "",
+    "Rends un verdict par précédent, avec sa référence telle quelle. Si tu confirmes une solution, révise le plan pour la reprendre.",
+  );
+  return {
+    prompt: lines.join("\n"),
+    context: join(ticketBlock(input.ticket), criteriaBlock(input.analysis.criteria), analysisBlock(input.analysis)),
+  };
 }
 
 export function buildWriteTestsPrompt(input: {
@@ -442,7 +544,15 @@ export function buildReviewPrompt(input: {
     "",
     diffSection(input.diff, input.ticket.repo.defaultBranch),
   ].join("\n");
-  return { prompt, context: join(ticketBlock(input.ticket), criteriaBlock(input.analysis.criteria), analysisBlock(input.analysis)) };
+  return {
+    prompt,
+    context: join(
+      ticketBlock(input.ticket),
+      criteriaBlock(input.analysis.criteria),
+      analysisBlock(input.analysis),
+      reuseBlock(input.analysis),
+    ),
+  };
 }
 
 export function buildVerifyCriteriaPrompt(input: { ticket: TicketContext; analysis: AnalysisResult; tests: TestEntry[] }): PromptBundle {
@@ -555,7 +665,7 @@ export function buildRebaseFixPrompt(input: {
     "Résous chaque conflit en conservant à la fois l'intention du ticket et les changements de la branche par défaut.",
     "Retire tous les marqueurs de conflit. N'exécute ni `git rebase --continue` ni `--abort`, ne commite pas : l'orchestrateur s'en charge.",
   ].join("\n");
-  return { prompt, context: engineeringContext(input.ticket, input.analysis) };
+  return { prompt, context: engineeringContext(input.ticket, input.analysis, undefined, { reuse: false }) };
 }
 
 export function buildMrWriteupPrompt(input: {
@@ -583,7 +693,7 @@ export function buildMrWriteupPrompt(input: {
     "",
     diffSection(input.diff, input.ticket.repo.defaultBranch),
   ].join("\n");
-  return { prompt, context: engineeringContext(input.ticket, input.analysis, input.tests) };
+  return { prompt, context: engineeringContext(input.ticket, input.analysis, input.tests, { reuse: false }) };
 }
 
 export function buildUiCapturesPrompt(input: {
@@ -615,7 +725,7 @@ export function buildUiCapturesPrompt(input: {
     "",
     diffSection(input.diff, input.ticket.repo.defaultBranch),
   ];
-  return { prompt: lines.join("\n"), context: engineeringContext(input.ticket, input.analysis) };
+  return { prompt: lines.join("\n"), context: engineeringContext(input.ticket, input.analysis, undefined, { reuse: false }) };
 }
 
 export function buildRetroPrompt(input: {

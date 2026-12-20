@@ -3,7 +3,8 @@
  * Seul GitLab est simulé en mémoire. Sert à mettre au point les skills et les prompts.
  *
  *   npx tsx scripts/e2e-local.ts            # modèles Sonnet partout (moins cher)
- *   npx tsx scripts/e2e-local.ts --opus     # modèles par défaut de la config (Opus)
+ *   npx tsx scripts/e2e-local.ts --opus     # modèles par défaut du niveau medium (Opus)
+ *   npx tsx scripts/e2e-local.ts --effort=low   # niveau d'effort low, medium ou high, avec ses modèles et ses étapes
  *   npx tsx scripts/e2e-local.ts --keep     # garde le dossier temporaire pour inspection
  *   npx tsx scripts/e2e-local.ts --plugin   # avec un plugin (check, reviewer, événement) et un skill projet de l'utilisateur
  */
@@ -78,10 +79,16 @@ const project = {
   testMode: "local" as const,
   status: { mode: "labels" as const, inProgress: "st::doing", inReview: "st::review", blocked: "st::blocked" },
 };
+// Niveau d'effort (ADR, amendement 13) : `--effort=low|medium|high` le prend tel quel ; sans lui, le niveau medium,
+// sur Sonnet pour toutes les phases sauf avec --opus.
+const effortLevel = process.argv.find((a) => a.startsWith("--effort="))?.slice("--effort=".length);
+const sonnetEverywhere = Object.fromEntries(AGENT_PHASES.map((p) => [p, { model: SONNET }]));
 const config = ConfigSchema.parse({
   forge: { kind: "gitlab", username: "olivier", userId: 42 },
   git: { authorName: "SprintSaver E2E", authorEmail: "e2e@example.invalid" },
-  models: args.has("--opus") ? {} : Object.fromEntries(AGENT_PHASES.map((p) => [p, SONNET])),
+  effort: effortLevel
+    ? { default: effortLevel }
+    : { default: "medium", levels: args.has("--opus") ? {} : { medium: { phases: sonnetEverywhere } } },
   projects: [project],
 });
 const projectConfig = config.projects[0]!;

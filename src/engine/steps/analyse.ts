@@ -1,6 +1,6 @@
 /**
  * Étape « analysed » : classement des cases à cocher (testables ou non), plan, questions bloquantes,
- * commentaire de prise en charge. Mode plan : pause jusqu'à `/saver go`.
+ * précédents et solution à reprendre, commentaire de prise en charge. Mode plan : pause jusqu'à `/saver go`.
  */
 import type { AnalysisResult } from "../../contracts.js";
 import { ticketCheckboxes } from "../../domain/checkboxes.js";
@@ -8,6 +8,7 @@ import { pickupComment } from "../../domain/comments.js";
 import { AnalyseOutput } from "../../phases/schemas.js";
 import { buildAnalysePrompt } from "../../phases/prompts.js";
 import { TicketBlocked } from "../errors.js";
+import { settlePrecedents } from "../precedents.js";
 import type { TicketRun } from "../run.js";
 import { typeFromIssue } from "../util.js";
 
@@ -30,6 +31,7 @@ export async function analyse(run: TicketRun): Promise<void> {
     { ticketType: hint?.type ?? "feature", typeSkills: hint ? undefined : ["bug", "feature"] },
   );
   const out = res.output;
+  const previous = run.state.analysis;
   const analysis: AnalysisResult = {
     type: hint?.type ?? out.type,
     typeSource: hint?.source ?? "agent",
@@ -50,16 +52,19 @@ export async function analyse(run: TicketRun): Promise<void> {
     assumptions: out.assumptions,
     blockingQuestions: out.blockingQuestions,
   };
-  run.state.analysis = analysis;
-  await run.save();
-
   if (out.blockingQuestions.length > 0) {
+    run.state.analysis = analysis;
+    await run.save();
     throw new TicketBlocked({
       kind: "needs-info",
       reason: "ambiguïtés bloquantes dans le ticket",
       questions: out.blockingQuestions,
     });
   }
+  // Précédents : vérification de ceux dont l'analyse doute, solution à reprendre (ADR, amendement 14).
+  await settlePrecedents(run, analysis, previous);
+  run.state.analysis = analysis;
+  await run.save();
 
   const awaitingGo = run.state.options?.plan === true;
   if (!run.state.pickupCommented) {

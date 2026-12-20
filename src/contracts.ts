@@ -5,6 +5,7 @@
 import type { z } from "zod";
 import type { AgentPhase, ProjectConfig, StatusRole, TicketType } from "./config/schema.js";
 import type { RetryPhase, TicketOptions } from "./domain/commands.js";
+import type { SessionSettings } from "./config/effort.js";
 
 // ---------------------------------------------------------------------------
 // GitLab
@@ -271,6 +272,8 @@ export interface GitOps {
   /** Push de la branche courante vers origin (force-with-lease si force). */
   push(wtPath: string, branch: string, opts?: { force?: boolean }): Promise<void>;
   headSha(wtPath: string): Promise<string>;
+  /** Remet l'arbre de travail et l'index au contenu du commit `sha` (sans déplacer HEAD), fichiers ignorés gardés. */
+  restoreTree(wtPath: string, sha: string): Promise<void>;
   /** Diff de HEAD (et de l'arbre de travail) par rapport au merge-base avec origin/<defaultBranch>. */
   diffAgainstBase(project: ProjectConfig, wtPath: string): Promise<string>;
   /** Diff entre deux refs. */
@@ -323,8 +326,8 @@ export interface AgentRunRequest<T> {
    * `AgentRunError(..., "aborted")`.
    */
   abortSignal?: AbortSignal;
-  /** Réglages propres au ticket (commandes `opus` et `no-chrome`), prioritaires sur la config. */
-  overrides?: { model?: string; chrome?: boolean };
+  /** Modèle, effort, Chrome et tours de la session, tirés du niveau d'effort du ticket (`config/effort.ts`). */
+  session: SessionSettings;
   /** Skills ajoutés à ceux de la phase (ex. l'angle d'un reviewer de plugin), après le skill projet. */
   extraSkills?: ExtraSkill[];
 }
@@ -466,15 +469,46 @@ export interface Finding {
   description: string;
 }
 
+/**
+ * Jusqu'où un précédent s'applique (ADR, amendement 14) : `same-fix` (même cause, même zone, la solution passée
+ * s'applique), `doubt` (ressemblance non confirmée, à vérifier), `context` (conventions, piste écartée), `none`.
+ */
+export const PRECEDENT_MATCHES = ["same-fix", "doubt", "context", "none"] as const;
+export type PrecedentMatch = (typeof PRECEDENT_MATCHES)[number];
+
+export interface Precedent {
+  /** Référence : #iid, !mr ou sha. */
+  ref: string;
+  match: PrecedentMatch;
+  why: string;
+  /** MR (iid) qui portent la solution du précédent. */
+  mrs: number[];
+  /** Commits (sha) qui portent la solution, quand elle n'est pas passée par une MR. */
+  commits: string[];
+  /** Le ticket ou un commentaire désigne ce précédent comme la solution à reprendre : pas de vérification. */
+  explicit: boolean;
+}
+
+/** Solution d'un ou plusieurs précédents `same-fix`, transmise aux phases de code et à la review. */
+export interface PrecedentReuse {
+  refs: string[];
+  /** Diff des MR et commits des précédents, sans lockfiles ni fichiers générés, borné. */
+  diff: string;
+}
+
 export interface AnalysisResult {
   type: TicketType;
   typeSource: "labels" | "issue_type" | "agent";
   summary: string;
   plan: string[];
   criteria: Criterion[];
-  precedents: { ref: string; relevant: boolean; why: string }[];
+  precedents: Precedent[];
   assumptions: string[];
   blockingQuestions: string[];
+  /** Solution reprise d'un précédent sûr (amendement 14). */
+  reuse?: PrecedentReuse;
+  /** Solution reprise puis écartée : les tests ne passaient pas avec elle. L'implémentation est repartie de zéro. */
+  reuseAbandoned?: { refs: string[]; reason: string };
 }
 
 export interface CriterionProof {
@@ -560,6 +594,11 @@ export interface TicketState {
   reviewSkipped?: boolean;
   /** Retouche de la MR livrée en cours (`fix`) : reprise après un blocage. */
   rework?: { guidance?: string };
+  /**
+   * Point de départ de l'implémentation qui reprend une solution de précédent (amendement 14) : si les tests ne
+   * passent pas avec elle, le code revient à ce commit et l'implémentation repart de zéro. Retiré aux tests verts.
+   */
+  reuseStart?: { sha: string; tests: TestEntry[] };
 }
 
 /** Demande de reprise issue d'une commande. */

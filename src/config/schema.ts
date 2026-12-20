@@ -1,47 +1,14 @@
 import { z } from "zod";
+import { AGENT_PHASES, type AgentPhase } from "./agent-phases.js";
+import { EffortConfigSchema, migrateLegacyEffort, TICKET_EFFORTS } from "./effort.js";
 
-/** Phases agent (une session Claude chacune). */
-export const AGENT_PHASES = [
-  "analyse",
-  "write-tests",
-  "implement",
-  "test-fix",
-  "review",
-  "review-fix",
-  "verify-criteria",
-  "ci-fix",
-  "rework",
-  "rebase-fix",
-  "mr-writeup",
-  "ui-captures",
-  "retro",
-] as const;
-export type AgentPhase = (typeof AGENT_PHASES)[number];
+export { AGENT_PHASES, type AgentPhase, OPUS, SONNET } from "./agent-phases.js";
 
 /** Phases qui pilotent Chrome par défaut : voir le résultat (review) et le capturer (ui-captures). */
 export const DEFAULT_CHROME_PHASES: readonly AgentPhase[] = ["ui-captures", "review"];
 
 export const TICKET_TYPES = ["bug", "feature"] as const;
 export type TicketType = (typeof TICKET_TYPES)[number];
-
-export const OPUS = "claude-opus-5-5";
-export const SONNET = "claude-sonnet-5-5";
-
-export const DEFAULT_PHASE_MODELS: Record<AgentPhase, string> = {
-  analyse: OPUS,
-  "write-tests": OPUS,
-  implement: OPUS,
-  "test-fix": OPUS,
-  review: OPUS,
-  "review-fix": OPUS,
-  "verify-criteria": OPUS,
-  "ci-fix": OPUS,
-  rework: OPUS,
-  "rebase-fix": OPUS,
-  "mr-writeup": SONNET,
-  "ui-captures": SONNET,
-  retro: SONNET,
-};
 
 /**
  * Cible d'un rôle de statut : statut natif des work items (GraphQL, id global + nom) OU label du projet.
@@ -129,6 +96,10 @@ export const ProjectConfigSchema = z.object({
   worktreeInclude: z.array(z.string()).default([]).describe("Fichiers ignorés par git à copier dans chaque worktree (.env…)."),
   /** Dossiers lourds (ex. node_modules) clonés en copy-on-write depuis le clone de référence. */
   cowDirs: z.array(z.string()).default([]).describe("Dossiers lourds clonés en copy-on-write (node_modules…)."),
+  effort: z
+    .enum(TICKET_EFFORTS)
+    .optional()
+    .describe("Niveau d'effort des tickets de ce projet (low, medium, high). Absent : effort.default."),
   status: StatusMappingSchema.describe(
     "Statut natif (GitLab) ou label pour « en cours », « livré en review », « bloqué ». Sur GitHub : labels uniquement.",
   ),
@@ -177,9 +148,11 @@ export type ForgeConfig = z.infer<typeof ForgeSchema>;
  */
 export function migrateLegacyConfig(raw: unknown): unknown {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
-  const { gitlab, ...rest } = raw as Record<string, unknown>;
-  if (gitlab === undefined || "forge" in rest) return raw;
-  if (!gitlab || typeof gitlab !== "object") return raw;
+  // Modèles des phases et plafonds d'itérations : dans les niveaux d'effort (ADR, amendement 13).
+  const current = migrateLegacyEffort(raw as Record<string, unknown>);
+  const { gitlab, ...rest } = current;
+  if (gitlab === undefined || "forge" in rest) return current;
+  if (!gitlab || typeof gitlab !== "object") return current;
   const { token: _token, ...account } = gitlab as Record<string, unknown>;
   return { ...rest, forge: { kind: "gitlab", ...account } };
 }
@@ -195,28 +168,18 @@ export const ConfigSchema = z.object({
   pollIntervalSec: z.number().int().positive().default(120).describe("Intervalle de `watch` entre deux lectures de la forge."),
   limits: z
     .object({
-      testFix: z.number().int().positive().default(5).describe("Corrections après tests rouges, avant blocage."),
-      review: z.number().int().positive().default(3).describe("Corrections après review, avant blocage."),
-      ci: z.number().int().positive().default(3).describe("Corrections après CI rouge, avant blocage."),
-      maxDurationMin: z.number().int().positive().default(180).describe("Temps de traitement actif maximal d'un ticket."),
-      maxTurnsPerSession: z.number().int().positive().default(150).describe("Tours maximum d'une session Claude."),
       commandTimeoutMin: z.number().int().positive().default(20).describe("Délai d'une commande (setup, tests, checks)."),
       ciTimeoutMin: z.number().int().positive().default(60).describe("Attente maximale d'un pipeline."),
     })
-    .default({
-      testFix: 5,
-      review: 3,
-      ci: 3,
-      maxDurationMin: 180,
-      maxTurnsPerSession: 150,
-      commandTimeoutMin: 20,
-      ciTimeoutMin: 60,
-    })
-    .describe("Plafonds : au-delà, le ticket passe « bloqué »."),
+    .default({ commandTimeoutMin: 20, ciTimeoutMin: 60 })
+    .describe("Délais d'attente. Les plafonds d'itérations et de durée sont dans effort.levels."),
+  effort: EffortConfigSchema.describe(
+    "Niveaux d'effort low, medium, high : modèle et effort de chaque phase, étapes facultatives, plafonds. Choix par ticket : `/saver effort high`.",
+  ),
   models: z
     .record(z.string(), z.string())
     .default({})
-    .describe("Modèle par phase, ex. review: claude-opus-5-5. Absent : défaut de la phase."),
+    .describe("Modèles de l'agent de configuration d'init : init, detect-commands. Ceux des phases d'un ticket sont dans effort.levels."),
   retro: z
     .object({ enabled: z.boolean().default(true) })
     .default({ enabled: true })
@@ -264,12 +227,3 @@ export const ConfigSchema = z.object({
   projects: z.array(ProjectConfigSchema).default([]).describe("Projets suivis (écrits par `sprintsaver init`)."),
 });
 export type Config = z.infer<typeof ConfigSchema>;
-
-/** La session de cette phase reçoit-elle le navigateur (Claude in Chrome) ? */
-export function chromeFor(config: Config, phase: AgentPhase): boolean {
-  return config.chrome.enabled && config.chrome.phases.includes(phase);
-}
-
-export function modelFor(config: Config, phase: AgentPhase): string {
-  return config.models[phase] ?? DEFAULT_PHASE_MODELS[phase];
-}

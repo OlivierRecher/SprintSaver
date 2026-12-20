@@ -7,6 +7,7 @@ import {
   deliveredComment,
   needsInfoComment,
   pickupComment,
+  reuseAbandonedComment,
 } from "../../src/domain/comments.js";
 import { codeSpan, listItem, mentionList } from "../../src/domain/markdown.js";
 
@@ -20,8 +21,8 @@ const analysis: AnalysisResult = {
     { index: 0, text: "La TVA est arrondie au centime", checkedInitially: false, testable: true },
   ],
   precedents: [
-    { ref: "#12", relevant: true, why: "même module" },
-    { ref: "!34", relevant: false, why: "hors sujet" },
+    { ref: "#12", match: "context", why: "même module", mrs: [], commits: [], explicit: false },
+    { ref: "!34", match: "none", why: "hors sujet", mrs: [], commits: [], explicit: false },
   ],
   assumptions: ["Arrondi commercial"],
   blockingQuestions: [],
@@ -55,6 +56,30 @@ describe("pickupComment", () => {
     expect(body).toContain("<details><summary>Hypothèses (1)</summary>\n\n- Arrondi commercial\n\n</details>");
     expect(body).toContain("<details><summary>Précédents (1)</summary>\n\n- #12 : même module\n\n</details>");
     expect(body).not.toContain("!34");
+    expectSigned(body);
+  });
+
+  it("solution reprise visible, hors des précédents repliés", () => {
+    const reused = pickupComment(
+      {
+        ...analysis,
+        precedents: [
+          { ref: "#9", match: "same-fix", why: "même arrondi, même fonction", mrs: [10], commits: [], explicit: false },
+          ...analysis.precedents,
+        ],
+        reuse: { refs: ["#9"], diff: "d" },
+      },
+      "b",
+    );
+    expect(reused).toContain("**Solution reprise** de #9 : même cause, même zone.\n- #9 : même arrondi, même fonction");
+    expect(reused).toContain("<details><summary>Précédents (1)</summary>\n\n- #12 : même module");
+  });
+
+  it("solution écartée : le motif et la suite", () => {
+    const body = reuseAbandonedComment(["#9"], "les tests ne passent pas avec elle après 5 correction(s)");
+    expect(body).toContain(
+      "**Solution de #9 écartée** : les tests ne passent pas avec elle après 5 correction(s). L'implémentation repart de zéro",
+    );
     expectSigned(body);
   });
 
@@ -129,6 +154,18 @@ describe("blockedComment", () => {
     expect(body).toContain("<summary>Log du job test &lt;unit&gt; (extrait)</summary>");
     expect(body).toContain("```text\nTests: 1 failed\n```");
     expect(body).toContain("`/saver skip ci` livre sans CI verte, `/saver skip review` saute la review.");
+  });
+
+  it("plafond du niveau d'effort : propose de reprendre au niveau au-dessus", () => {
+    const body = blockedComment({
+      reason: "plafond d'itérations test/fix atteint (3)",
+      details: [],
+      branch: "b",
+      mentions: [],
+      raiseEffort: "medium",
+    });
+    expect(body).toContain("`/saver effort medium` avant `/saver retry` reprend au niveau d'effort medium");
+    expect(blockedComment({ reason: "r", details: [], branch: "b", mentions: [] })).not.toContain("/saver effort");
   });
 });
 

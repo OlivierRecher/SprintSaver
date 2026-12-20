@@ -565,6 +565,91 @@ Des projets suivis vivent sur GitHub : tickets en issues, revue en pull requests
   - un dépôt privé sur un compte gratuit n'a pas de PR draft : la PR est ouverte tout de suite, signalée par son titre ;
   - le nom `GitLabApi` du port et le champ `deps.gitlab` sont gardés pour limiter le bruit du changement : ils désignent la forge.
 
+## Amendement 13 — Niveaux d'effort (2026-12-18)
+
+- **Statut** : accepté. Modifie le § 8 (plafonds), le § 9 (modèles), le § 12 (config) et les amendements 3, 4 et 9 (étapes facultatives).
+
+### Contexte
+
+Tous les tickets coûtaient le même prix : Opus pour presque toutes les phases, une review, les reviewers des plugins, les captures, la rétro et les mêmes plafonds, qu'il s'agisse d'une coquille dans un libellé ou d'une refonte. Les leviers existaient mais étaient éparpillés (`models.<phase>`, `limits.*`, effort du SDK codé en dur dans le runner, `retro.enabled`, `screenshots.enabled`, option `opus`) et ne se réglaient pas par ticket.
+
+### Décision
+
+- **Trois niveaux** : `low`, `medium`, `high`. Un niveau fixe, en un seul endroit (`src/config/effort.ts`), tout ce qui fait varier le coût d'un ticket :
+  - par phase agent, le **modèle** et l'**effort de raisonnement** du SDK (`low` à `max`) ;
+  - les **étapes facultatives** : nombre de sessions de review générale indépendantes à chaque passe (`reviewSessions`), reviewers des plugins, captures avant/après, Claude in Chrome, rétro ;
+  - les **plafonds** : itérations test/fix, review et CI, durée maximale, tours par session.
+- **Valeurs de l'outil** :
+
+  | | `low` | `medium` | `high` |
+  |---|---|---|---|
+  | Jugement : analyse, review, vérification des critères | Opus `medium` (analyse), `high` | Opus `xhigh` | Opus `xhigh` |
+  | Code : write-tests ; implement, rework | Sonnet `medium` ; `high` | Opus `medium` ; `high` | Opus `high` ; `xhigh` |
+  | Corrections : test-fix, review-fix ; ci-fix, rebase-fix | Sonnet `medium` | Sonnet `high` ; Opus `medium` | Opus `medium` ; `high` |
+  | Rédaction et outils : mr-writeup, ui-captures, retro | Sonnet `low` à `medium` | Sonnet `medium` à `high` | Sonnet `high` |
+  | Sessions de review par passe | 1 | 1 | 2 |
+  | Reviewers des plugins, captures, Chrome, rétro | non | oui | oui |
+  | Plafonds test/fix · review · CI | 3 · 2 · 2 | 5 · 3 · 3 | 8 · 5 · 4 |
+  | Durée · tours par session | 90 min · 100 | 180 min · 150 | 300 min · 250 |
+
+- **Modèle et effort selon le rôle de la phase** (`PHASE_GROUPS`, `PHASE_SESSIONS`). Deux questions décident : l'erreur de la phase est-elle rattrapée en aval (tests, review, CI) ? La phase consomme-t-elle beaucoup de tours, sur lesquels le prix d'un modèle fort et de la réflexion se multiplie ?
+  - **Jugement** (analyse, review, verify-criteria) : sessions courtes. L'analyse fixe le plan et les critères de tout le ticket, la review est la dernière barrière avant l'humain, la vérification décide des cases cochées. Opus à tous les niveaux, `xhigh` dès `medium`. En `low`, Opus relit donc le code écrit par Sonnet, ce qui croise aussi les angles morts des deux modèles.
+  - **Code** (write-tests, implement, rework) : l'essentiel des tours d'un ticket, vérifié ensuite par les tests et la review. Sonnet en `low`, Opus `high` en `medium` ; `xhigh` réservé à `high`. L'écriture des tests suit la consigne de test que l'analyse a rédigée pour chaque critère, et la vérification indépendante rejette un test creux : un cran sous le code à chaque niveau.
+  - **Corrections** : un test rouge ou un finding dit quoi corriger, et le correctif repasse par les tests et la review : Sonnet jusqu'à `medium`, Opus `medium` en `high` (`test-fix`, `review-fix`). La CI (vert en local, rouge sur le runner, logs tronqués) et les conflits de rebase (intention des deux côtés) demandent un vrai diagnostic : Opus dès `medium`, en `medium` puis `high`.
+  - **Rédaction et outils** (mr-writeup, ui-captures, retro) : écrire, piloter le navigateur, résumer. Sonnet à tous les niveaux ; l'humain relit la MR et le patch de rétro.
+
+  Par rapport au comportement d'avant cet amendement (Opus `high` pour toutes ces phases), `medium` passe l'analyse, la review et la vérification en `xhigh`, `write-tests`, `ci-fix` et `rebase-fix` en Opus `medium`, et `test-fix` et `review-fix` sur Sonnet `high` ; étapes et plafonds sont inchangés.
+- **Choix du niveau d'un ticket** : son option (`/saver effort low|medium|high`, `sprintsaver run <projet>#<iid> --effort <niveau>`), sinon `effort` du projet, sinon `effort.default` (`medium`). L'option s'écrit comme les autres options du ticket (avant la prise en charge ou sur un ticket à l'arrêt, amendement 8) et reste pour les passages suivants. Le niveau est relu à chaque passage : `/saver effort high` puis `/saver retry` reprend un ticket bloqué au niveau au-dessus, avec ses plafonds.
+- **Config** : `effort.levels.<niveau>` surcharge les valeurs de l'outil clé par clé (`phases.<phase>.model|effort`, `steps.*`, `limits.*`) ; seule la surcharge est écrite, et les valeurs de l'outil peuvent évoluer. `sprintsaver config effort` affiche le tableau effectif. `limits` ne garde que les délais d'attente (`commandTimeoutMin`, `ciTimeoutMin`) et `models` que les modèles de l'agent d'`init` (amendement 5).
+- **Migration** : au chargement, `models.<phase>` et `limits.testFix|review|ci|maxDurationMin|maxTurnsPerSession` deviennent des surcharges de `medium` ; une valeur égale à celle de `medium` (une config écrite par `init` les recopiait toutes) est simplement retirée.
+- **Interrupteurs globaux** : `screenshots.enabled`, `chrome.enabled` (avec `chrome.phases`) et `retro.enabled` coupent leur étape à tous les niveaux. Les options `opus` (modèle, pas l'effort) et `no-chrome` d'un ticket passent avant son niveau. `budget` remplace la durée maximale du niveau.
+- **Moteur** : `TicketRun.effort` résout le profil ; `run.limits` rend les plafonds effectifs. Le moteur passe à chaque session ses réglages résolus (`AgentRunRequest.session` : modèle, effort, Chrome, tours) : le runner ne lit plus la config pour cela. Les findings des sessions de review d'une même passe sont réunis (doublons exacts retirés) avant `review-fix`.
+- **Visibilité** : le commentaire de statut et `/saver status` affichent le niveau et ses plafonds. Un blocage sur un plafond (itérations ou durée) propose dans son commentaire `/saver effort <niveau au-dessus>` avant `/saver retry`, sauf au niveau `high`.
+
+### Conséquences
+
+- **Positives** : un ticket simple coûte une fraction d'un ticket `medium` ; un ticket délicat reçoit plus de review et de marge sans toucher à la config ; tous les réglages de coût se lisent dans un seul tableau.
+- **Négatives** :
+  - en `low`, la review tourne sans reviewer de plugin ni Chrome : un défaut visible seulement à l'écran ou dans l'angle d'un plugin peut passer ; les plafonds bas bloquent plus tôt (le commentaire propose alors de monter d'un niveau) ;
+  - en `medium`, `xhigh` rend l'analyse, la review et la vérification plus longues qu'avant ; Sonnet sur `test-fix` et `review-fix`, et l'effort `medium` sur `write-tests`, `ci-fix` et `rebase-fix`, peuvent coûter une itération de plus sur un échec subtil ;
+  - en `high`, deux sessions de review à chaque passe, delta compris, doublent le coût de la review ; leurs findings se recoupent sans être fusionnés au-delà des doublons exacts ;
+  - les anciennes clés `models.<phase>` ne valent plus que pour `medium` ;
+  - les modèles et efforts par phase sont des estimations raisonnées, pas des mesures : à ajuster sur les résumés de phase (tours, itérations, durées) et les rétros.
+- **Hors périmètre** : niveau choisi par un label du ticket, niveau choisi par l'analyse, surcharge des niveaux par projet, escalade d'une phase de correction vers un modèle plus fort après un échec.
+
+## Amendement 14 — Solution d'un précédent reprise par le code (2026-12-20)
+
+- **Statut** : accepté. Modifie le § 7 (déroulé), le § 9 (précédents) et l'amendement 13 (étapes facultatives).
+
+### Contexte
+
+L'analyse cherchait déjà des précédents (§ 9) et jugeait chacun pertinent ou non. Ce jugement n'allait pas plus loin qu'une ligne du commentaire de prise en charge et du contexte des sessions : la référence et une raison, sans le diff. Quand un ticket fermé avait la même cause, l'implémentation devait redécouvrir sa solution, ou relire le diff de sa propre initiative. Rien ne distinguait un précédent sûr d'une ressemblance de titre, et rien ne permettait de revenir sur une solution reprise à tort.
+
+### Décision
+
+- **Quatre niveaux** au lieu d'un booléen : `same-fix` (même cause, même zone, diff lu, l'approche s'applique au code actuel), `doubt` (ressemblance non confirmée), `context` (conventions, piste écartée, fonctionnalité analogue), `none`. Chaque précédent déclare les MR (`mrs`) et commits (`commits`) qui portent sa solution, et `explicit` quand le ticket ou un commentaire le désigne comme la solution (« même correctif que #123 »).
+- **Précédent explicite** : il devient `same-fix` sans vérification. L'humain qui l'a désigné fait autorité ; le repli ci-dessous rattrape une erreur.
+- **Précédent douteux** : une session `precedent-check` (Opus, rôle Jugement) le vérifie juste après l'analyse, avec le diff de sa solution lu par l'orchestrateur : `same-fix` ou `context`, et un plan révisé si une solution est confirmée. Étape facultative `precedentCheck` des niveaux d'effort : coupée en `low`, active en `medium` et `high`. Sans elle, ou si la session échoue, ou sans verdict, le précédent reste du **contexte** : le ticket continue, la suite cherche la solution. Le ticket n'est jamais bloqué pour une question sur un précédent.
+- **Solution reprise** : l'orchestrateur lit le diff des MR (API de la forge) et des commits (git) des précédents `same-fix`, retire lockfiles et fichiers générés, borne le tout (30 000 caractères) et le range dans `analysis.reuse`. Il entre dans le contexte de l'écriture des tests, de l'implémentation, des corrections, des retouches et de la review, sous « Solution à reprendre ». Le skill `implement` reprend l'approche en l'adaptant au code actuel et justifie tout écart ; la review compare le diff à cette solution. La rédaction de la MR, les captures et la résolution de conflits n'en reçoivent que la mention. Le commentaire de prise en charge l'annonce (« Solution reprise de #123 »).
+- **Repli** : l'implémentation qui reprend une solution note son point de départ (`reuseStart` : commit et tests déclarés). Si la boucle des tests locaux qui la suit atteint le plafond test/fix, la solution est écartée au lieu de bloquer :
+  - les précédents repassent en `context`, `analysis.reuseAbandoned` garde leur référence et le motif ;
+  - l'arbre revient au point de départ par un commit `revert: écarte la solution de …` (l'historique n'est pas réécrit, aucun push forcé) ;
+  - les tests déclarés reviennent à leur liste d'avant, le compteur test/fix repart de zéro ;
+  - un commentaire le dit sur le ticket ; l'implémentation repart de zéro avec la consigne de ne pas reprendre la solution écartée.
+
+  Un second plafond bloque comme avant. Une nouvelle analyse du même ticket (`retry analyse`) garde la solution écartée en contexte.
+- **État** : un état écrit avant cet amendement est migré au chargement : un précédent `relevant` devient `context`, les autres `none`.
+
+### Conséquences
+
+- **Positives** : un bug déjà corrigé ailleurs, ou une régression d'un correctif passé, part directement de la bonne approche ; la review a une référence concrète ; une solution reprise à tort coûte au plus un plafond test/fix, sans blocage.
+- **Négatives** :
+  - en `medium` et `high`, une session de plus quand l'analyse doute ;
+  - le diff transmis allonge le contexte de chaque phase de code et de la review (borné) ;
+  - le repli ne joue que sur les tests locaux : en mode `ci-only`, ou si les tests passent et que la review ou la CI échouent, la solution reprise reste en place jusqu'aux plafonds habituels ;
+  - les MR et commits lus sont ceux du projet du ticket : la solution d'un autre projet reste du contexte.
+- **Hors périmètre** : recherche de précédents par similarité sémantique (toujours par mots-clés), précédents d'un autre projet, repli déclenché par la review ou la CI.
+
 ## Hors périmètre v1 (reporté)
 
 - **Sécurité** : allowlist des personnes autorisées à poser `auto::ready`, sandbox Docker, défense contre l'injection de prompt via les tickets.

@@ -107,6 +107,30 @@ describe("createStateStore", () => {
     await expect(createStateStore().load("proj-9")).rejects.toThrow(/JSON invalide/);
   });
 
+  it("précédents d'avant l'amendement 14 : `relevant` devient un niveau", async () => {
+    const dir = paths.stateDir();
+    await mkdir(dir, { recursive: true });
+    const analysis = {
+      type: "bug",
+      typeSource: "labels",
+      summary: "s",
+      plan: [],
+      criteria: [],
+      precedents: [
+        { ref: "#3", relevant: true, why: "même module" },
+        { ref: "#4", relevant: false, why: "hors sujet" },
+      ],
+      assumptions: [],
+      blockingQuestions: [],
+    };
+    await writeFile(join(dir, "proj-8.json"), JSON.stringify({ ...sample("proj-8"), analysis }));
+    const loaded = await createStateStore().load("proj-8");
+    expect(loaded?.analysis?.precedents).toEqual([
+      { ref: "#3", match: "context", why: "même module", mrs: [], commits: [], explicit: false },
+      { ref: "#4", match: "none", why: "hors sujet", mrs: [], commits: [], explicit: false },
+    ]);
+  });
+
   it("refuse une clé qui sortirait du dossier", async () => {
     await expect(createStateStore().load("../etc/passwd")).rejects.toThrow(/Clé de ticket invalide/);
   });

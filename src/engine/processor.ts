@@ -10,6 +10,7 @@
  */
 import type { AgentRunner, CommandStore, Extensions, GitLabApi, GitOps, RunRecorder, StateStore, TicketState } from "../contracts.js";
 import type { Config, ProjectConfig } from "../config/schema.js";
+import type { TicketEffort } from "../config/effort.js";
 import { ticketKey } from "../config/paths.js";
 import { log } from "../log.js";
 import { commandReply } from "../domain/comments.js";
@@ -52,6 +53,8 @@ export interface ProcessOptions {
    * poussé est accepté tel quel, pour tout ce passage (y compris après un rebase), et la MR le signale.
    */
   acceptCi?: boolean;
+  /** `run --effort` : niveau d'effort du ticket (ADR, amendement 13), gardé dans ses options pour la suite. */
+  effort?: TicketEffort;
 }
 
 export interface TicketProcessor {
@@ -105,6 +108,7 @@ export function createTicketProcessor(deps: TicketProcessorDeps): TicketProcesso
       run.acceptCi = acceptCi;
       if (existing && reworking) {
         await start.startRework(run, existing, req?.kind === "fix" ? req.guidance : undefined);
+        if (opts.effort) await run.setEffort(opts.effort);
         try {
           await rework(run);
         } catch (err) {
@@ -147,7 +151,8 @@ export function createTicketProcessor(deps: TicketProcessorDeps): TicketProcesso
         }
         log.info({ ticket: key, phase: existing.phase }, `Reprise de ${key} après la phase « ${existing.phase} »`);
       }
-      if (opts.manual) log.info({ ticket: key }, `Traitement manuel de ${key}`);
+      if (opts.effort) await run.setEffort(opts.effort);
+      if (opts.manual) log.info({ ticket: key, effort: run.effort.level }, `Traitement manuel de ${key} (effort ${run.effort.level})`);
       return run.execute(startPicking);
     },
   };

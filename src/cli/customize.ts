@@ -6,7 +6,16 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { confirm } from "@inquirer/prompts";
-import { loadConfig } from "../config/load.js";
+import {
+  BUILTIN_EFFORT_LEVELS,
+  effortLevelSettings,
+  PHASE_GROUPS,
+  TICKET_EFFORTS,
+  ticketEffort,
+  type EffortLevelSettings,
+} from "../config/effort.js";
+import { findProject, loadConfig } from "../config/load.js";
+import type { Config, ProjectConfig } from "../config/schema.js";
 import { paths, skillsDir, toolRoot } from "../config/paths.js";
 import { configJsonSchema, defaultConfigYaml } from "../config/reference.js";
 import { describePlugin, installPlugin, linkPlugin, newPlugin, removePlugin, renderPluginList } from "../plugins/install.js";
@@ -16,6 +25,69 @@ import { applySkillPatch, ejectSkill, listSkillOverrides } from "../plugins/user
 // ---------------------------------------------------------------------------
 // config
 // ---------------------------------------------------------------------------
+
+/** `config effort` : niveaux d'effort effectifs (ADR, amendement 13). */
+export async function configEffortCommand(opts: { project?: string } = {}): Promise<void> {
+  const config = await loadConfig();
+  const project = opts.project ? findProject(config, opts.project) : undefined;
+  console.log(renderEffortLevels(config, project));
+}
+
+/** Tableau des niveaux : valeurs de l'outil surchargées par la config, marquées d'un astérisque. */
+export function renderEffortLevels(
+  config: Pick<Config, "effort" | "screenshots" | "chrome" | "retro" | "projects">,
+  project?: ProjectConfig,
+): string {
+  const levels = TICKET_EFFORTS.map((level) => ({ effective: effortLevelSettings(config, level), builtin: BUILTIN_EFFORT_LEVELS[level] }));
+  const cell = (pick: (s: EffortLevelSettings) => string) =>
+    levels.map((l) => `${pick(l.effective)}${pick(l.effective) !== pick(l.builtin) ? " *" : ""}`);
+  const yes = (b: boolean) => (b ? "oui" : "non");
+  const rows: string[][] = [
+    ["", ...TICKET_EFFORTS],
+    ["Sessions (modèle · effort), par rôle de la phase"],
+    ...PHASE_GROUPS.flatMap((g) => [
+      [`  ${g.label} : ${g.why}`],
+      ...g.phases.map((p) => [`    ${p}`, ...cell((s) => `${s.phases[p].model} · ${s.phases[p].effort}`)]),
+    ]),
+    ["Étapes"],
+    ["  sessions de review", ...cell((s) => String(s.steps.reviewSessions))],
+    ["  reviewers des plugins", ...cell((s) => yes(s.steps.pluginReviewers))],
+    ["  vérification des précédents", ...cell((s) => yes(s.steps.precedentCheck))],
+    ["  captures", ...cell((s) => yes(s.steps.screenshots))],
+    ["  Chrome", ...cell((s) => yes(s.steps.chrome))],
+    ["  rétro", ...cell((s) => yes(s.steps.retro))],
+    ["Plafonds"],
+    ["  test/fix", ...cell((s) => String(s.limits.testFix))],
+    ["  review", ...cell((s) => String(s.limits.review))],
+    ["  CI", ...cell((s) => String(s.limits.ci))],
+    ["  durée", ...cell((s) => `${s.limits.maxDurationMin} min`)],
+    ["  tours par session", ...cell((s) => String(s.limits.maxTurnsPerSession))],
+  ];
+  const widths = rows[0]!.map((_, i) => Math.max(...rows.filter((r) => r.length > 1).map((r) => (r[i] ?? "").length)));
+  const table = rows.map((r) =>
+    r.length === 1
+      ? r[0]!
+      : r
+          .map((c, i) => c.padEnd(widths[i] ?? 0))
+          .join("   ")
+          .trimEnd(),
+  );
+
+  const head = [`Niveau par défaut : ${config.effort.default} (effort.default)`];
+  for (const p of config.projects.filter((x) => x.effort !== undefined)) head.push(`Projet ${p.name} : ${p.effort}`);
+  if (project) head.push(`Tickets de ${project.name} : ${ticketEffort(config, project)}`);
+
+  const notes: string[] = [];
+  if (levels.some((l) => JSON.stringify(l.effective) !== JSON.stringify(l.builtin))) notes.push("* : surchargé dans effort.levels.");
+  if (!config.screenshots.enabled) notes.push("screenshots.enabled: false coupe les captures à tous les niveaux.");
+  if (!config.chrome.enabled) notes.push("chrome.enabled: false coupe Chrome à tous les niveaux.");
+  if (!config.retro.enabled) notes.push("retro.enabled: false coupe la rétro à tous les niveaux.");
+  notes.push(
+    "Chrome ne s'ouvre que pour les phases de chrome.phases. Les options `opus` et `no-chrome` d'un ticket passent avant son niveau.",
+    `Surcharges : effort.levels.<niveau> dans ${paths.config()}. Par ticket : \`/saver effort <niveau>\` ou \`sprintsaver run <projet>#<iid> --effort <niveau>\`.`,
+  );
+  return [...head, "", ...table, "", ...notes].join("\n");
+}
 
 export function configPathCommand(): void {
   console.log(paths.config());
