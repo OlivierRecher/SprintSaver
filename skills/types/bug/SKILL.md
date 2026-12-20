@@ -25,11 +25,12 @@ Cherche ensuite des précédents, car un bug ressemble souvent à un bug déjà 
 
 Juge chaque précédent :
 
-- **même cause, même zone** : le correctif passé indique la bonne approche. Ou bien le bug est une régression de ce correctif, défait par un changement ultérieur que `git blame` révèle ;
-- **même symptôme, cause différente** : utile pour écarter une piste ;
-- **même zone, autre problème** : utile pour les conventions et les tests de la zone.
+- **même cause, même zone** (`same-fix`) : le correctif passé indique la bonne approche. Ou bien le bug est une régression de ce correctif, défait par un changement ultérieur que `git blame` révèle ;
+- **même symptôme, cause pas encore établie** (`doubt`) : une vérification dédiée tranchera ;
+- **même symptôme, cause différente** (`context`) : utile pour écarter une piste ;
+- **même zone, autre problème** (`context`) : utile pour les conventions et les tests de la zone.
 
-Inscris chaque précédent examiné dans `precedents`, retenu ou non, avec la raison. Dis dans le plan ce que tu réutilises, ou pourquoi rien ne s'applique.
+Inscris chaque précédent examiné dans `precedents` avec son niveau et la raison. Dis dans le plan ce que tu réutilises, ou pourquoi rien ne s'applique.
 
 ## Écriture des tests : reproduire d'abord
 

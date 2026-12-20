@@ -99,6 +99,7 @@ export async function ciLoop(run: TicketRun): Promise<void> {
     if (state.counters.ci > limits.ci) {
       throw new TicketBlocked({
         kind: "generic",
+        limit: true,
         reason: `plafond d'itérations CI atteint (${limits.ci})`,
         details: [`Pipeline : ${outcome.pipeline.webUrl}`, `Jobs en échec : ${outcome.failedJobs.map((j) => j.name).join(", ")}`],
         jobs: await jobExcerpts(run, outcome.failedJobs),

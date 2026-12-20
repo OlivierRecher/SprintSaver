@@ -20,8 +20,9 @@ Ne modifie aucun fichier. Tu peux lire tout le dépôt, lancer les tests et des 
    - données utilisateur non validées ou non échappées (injection SQL ou shell, XSS, traversée de chemin) ;
    - contrôle d'autorisation absent sur une nouvelle route ou action ; secret en dur ;
    - comportement existant modifié pour d'autres appelants ; requêtes N+1 ou boucle coûteuse sur des volumes réalistes.
-5. Examine les tests modifiés par le diff. Une assertion retirée, un test skippé ou une attente assouplie sans raison liée au ticket est une régression masquée.
-6. Quand un doute peut se lever par l'exécution, lance le test ou la commande au lieu de spéculer.
+5. Si le contexte contient « Solution à reprendre », compare le diff à cette solution passée. Un écart qui laisse un scénario du ticket sans correction, ou qui réintroduit le défaut que le précédent corrigeait, est un finding bloquant. Un écart justifié par le code actuel n'en est pas un ; un écart sans raison visible mérite au plus un nit.
+6. Examine les tests modifiés par le diff. Une assertion retirée, un test skippé ou une attente assouplie sans raison liée au ticket est une régression masquée.
+7. Quand un doute peut se lever par l'exécution, lance le test ou la commande au lieu de spéculer.
 
 ## Voir le résultat dans le navigateur
 

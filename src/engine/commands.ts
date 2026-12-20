@@ -11,6 +11,7 @@ import type { CommandRecord, CommandStore, GitLabApi, GitOps, NoteTarget, Resume
 import { TICKET_PHASES, type Note } from "../contracts.js";
 import type { Config, ProjectConfig } from "../config/schema.js";
 import { ticketKey } from "../config/paths.js";
+import { effortProfile } from "../config/effort.js";
 import { SIGNATURE, commandReply } from "../domain/comments.js";
 import { helpText, optionOf, parseCommands, type Command, type TicketOptions } from "../domain/commands.js";
 import { statusNoteBody } from "../domain/status-note.js";
@@ -239,10 +240,18 @@ export function createCommandService(deps: CommandDeps): CommandService {
   }
 
   function statusReply(ctx: Ctx): string {
-    const { state, running } = ctx;
+    const { state, running, target } = ctx;
     if (!state) return `Ticket pas encore pris en charge : mettez le label \`${config.triggerLabel}\` pour le lancer.`;
     const next = running ? TICKET_PHASES[phaseIndex(reachedPhase(state)) + 1] : undefined;
-    const body = statusNoteBody({ state, running: next, rework: state.rework !== undefined, limits: config.limits, terms });
+    const effort = effortProfile(config, target.project, state.options);
+    const body = statusNoteBody({
+      state,
+      running: next,
+      rework: state.rework !== undefined,
+      limits: effort.limits,
+      effort: effort.level,
+      terms,
+    });
     const reason = state.phase === "blocked" ? state.blockedReason?.split("\n")[0] : undefined;
     return reason ? body.replace(SIGNATURE, `> ${reason}\n\n${SIGNATURE}`) : body;
   }
@@ -443,6 +452,7 @@ export function createCommandService(deps: CommandDeps): CommandService {
 
 function describeOptions(o: TicketOptions): string {
   if (o.plan) return "Mode plan";
+  if (o.effort) return `Niveau d'effort ${o.effort}`;
   if (o.opus) return "Opus pour toutes les phases";
   if (o.noChrome) return "Sans Chrome";
   if (o.budgetMin !== undefined)

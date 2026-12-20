@@ -41,7 +41,7 @@ steps/         une étape par fichier
 | Phase atteinte | Étape | Ce qu'elle fait |
 |---|---|---|
 | `prepared` | `steps/prepare.ts` | clone, worktree, images du ticket |
-| `analysed` | `steps/analyse.ts` | critères testables, plan, questions bloquantes |
+| `analysed` | `steps/analyse.ts` | critères testables, plan, questions bloquantes, précédents (`precedents.ts`) |
 | `tests_written` | `steps/write-tests.ts` | tests des critères (red) |
 | `implemented` | `steps/implement.ts` | le code |
 | `tests_green` | `steps/tests.ts` | boucle tests / correction |
@@ -53,6 +53,10 @@ steps/         une étape par fichier
 **Plugins** (`src/plugins/`, ADR amendement 9) : le moteur ne les connaît que par le contrat `Extensions`. `steps/tests.ts` lance leurs `checks` après la commande de test, `steps/review.ts` leurs `reviewers` après la review générale, et `run.emit` transmet les événements (prise en charge, blocage, livraison, retouche). Leurs skills passent par les couches de `agent/skills.ts` : outil, plugins, puis `~/.sprintsaver/skills`.
 
 Hors de la table : `block.ts` (blocage, appelé sur toute erreur), `retro.ts` (fin de ticket), `rework.ts` (`/saver fix` sur une MR livrée).
+
+**Niveaux d'effort** (`src/config/effort.ts`, ADR amendement 13) : `run.effort` donne le profil du ticket (`low`, `medium`, `high`, surchargé par `effort.levels` de la config) : modèle et effort de chaque session, étapes facultatives (`reviewSessions`, reviewers des plugins, captures, Chrome, rétro, vérification des précédents) et plafonds, que `run.limits` rend avec les délais de la config. Une étape lit `run.effort.steps` plutôt que la config ; `run.runAgent` passe au runner les réglages résolus de la session.
+
+**Précédents** (`src/engine/precedents.ts`, ADR amendement 14) : après l'analyse, un précédent `explicit` devient `same-fix`, un `doubt` passe par la session `precedent-check` (étape `precedentCheck` du niveau), sinon reste `context`. Le diff des précédents `same-fix` (MR par la forge, commits par git) devient `analysis.reuse`, que `prompts.ts` met dans le contexte des phases de code et de la review (`reuseBlock`). `steps/implement.ts` note `reuseStart` ; au plafond test/fix qui suit, `steps/tests.ts` appelle `abandonReuse` (commit de retour au point de départ, `reuseAbandoned`) et relance l'implémentation au lieu de bloquer.
 
 **Règle d'une étape** : elle lit et modifie `run.state`, lance ses sessions par `run.runAgent` (qui enregistre le résumé de phase), commite par `run.commit` et lève `TicketBlocked` pour bloquer le ticket. Les boucles s'appellent entre elles (la CI relance tests et review), jamais l'inverse.
 
@@ -67,6 +71,7 @@ Hors de la table : `block.ts` (blocage, appelé sur toute erreur), `retro.ts` (f
 | changer un appel à la forge | `src/gitlab/api.ts` ou `src/github/api.ts` (même port, `contracts.ts`) |
 | changer l'enchaînement ou une boucle | `src/engine/steps/` |
 | ajouter un réglage | `src/config/schema.ts` (valeur par défaut obligatoire) |
+| changer un modèle, un effort, une étape facultative ou un plafond par défaut | `src/config/effort.ts` (`BUILTIN_EFFORT_LEVELS`, ADR amendement 13) |
 | ajouter une commande `/saver` | `src/domain/commands.ts` (parseur) puis `src/engine/commands.ts` |
 | ajouter un point d'extension aux plugins | `src/plugins/manifest.ts`, contrat `Extensions` de `src/contracts.ts`, puis l'étape concernée ; documenter dans `agent-skill/sprintsaver/SKILL.md` |
 

@@ -112,6 +112,7 @@ function request(overrides: Record<string, unknown> = {}) {
     context: "Ticket #12 : ajouter un bouton.",
     outputSchema: Output,
     iteration: 1,
+    session: { model: OPUS, effort: "high" as const, chrome: false, maxTurns: 150 },
     ...overrides,
   };
 }
@@ -255,45 +256,21 @@ describe("createAgentRunner", () => {
     expect(opts.resume).toBeUndefined();
   });
 
-  it("Claude in Chrome : --chrome et skill du navigateur pour review, --no-chrome ailleurs ou si désactivé", async () => {
+  it("Claude in Chrome : --chrome et skill du navigateur si la session le demande, --no-chrome sinon", async () => {
     await mkdir(join(skillsRoot, "phases", "review"), { recursive: true });
     await writeFile(join(skillsRoot, "phases", "review", "SKILL.md"), "Skill review.");
     await mkdir(join(skillsRoot, "tools", "chrome"), { recursive: true });
     await writeFile(join(skillsRoot, "tools", "chrome", "SKILL.md"), "Skill navigateur.");
-    const q = fakeQuery([[success({ files: [], count: 0 })], [success({ files: [], count: 0 })], [success({ files: [], count: 0 })]]);
+    const q = fakeQuery([[success({ files: [], count: 0 })], [success({ files: [], count: 0 })]]);
     const runner = createAgentRunner({ config: config(), gitlab, queryFn: q.fn, skillsRoot, claudeExecutable: CLAUDE });
-    const review = await runner.run(request({ phase: "review" }));
+    const withChrome = { model: OPUS, effort: "high" as const, chrome: true, maxTurns: 150 };
+    const review = await runner.run(request({ phase: "review", session: withChrome }));
     expect(q.calls[0]?.options?.extraArgs).toEqual({ chrome: null });
     expect(review.skillsLoaded).toEqual(["phases/review", "tools/chrome"]);
     expect((q.calls[0]!.options!.systemPrompt as { append: string }).append).toContain("Skill navigateur.");
-    const impl = await runner.run(request());
+    const noChrome = await runner.run(request({ phase: "review" }));
     expect(q.calls[1]?.options?.extraArgs).toEqual({ "no-chrome": null });
-    expect(impl.skillsLoaded).toEqual(["phases/implement"]);
-    const off = createAgentRunner({
-      config: config({ chrome: { enabled: false } }),
-      gitlab,
-      queryFn: q.fn,
-      skillsRoot,
-      claudeExecutable: CLAUDE,
-    });
-    expect((await off.run(request({ phase: "review" }))).skillsLoaded).toEqual(["phases/review"]);
-    expect(q.calls[2]?.options?.extraArgs).toEqual({ "no-chrome": null });
-  });
-
-  it("réglages du ticket (commandes opus et no-chrome) : prioritaires sur la config", async () => {
-    await mkdir(join(skillsRoot, "phases", "review"), { recursive: true });
-    await writeFile(join(skillsRoot, "phases", "review", "SKILL.md"), "Skill review.");
-    await mkdir(join(skillsRoot, "tools", "chrome"), { recursive: true });
-    await writeFile(join(skillsRoot, "tools", "chrome", "SKILL.md"), "Skill navigateur.");
-    await mkdir(join(skillsRoot, "phases", "mr-writeup"), { recursive: true });
-    await writeFile(join(skillsRoot, "phases", "mr-writeup", "SKILL.md"), "Skill mr.");
-    const q = fakeQuery([[success({ files: [], count: 0 })], [success({ files: [], count: 0 })]]);
-    const runner = createAgentRunner({ config: config(), gitlab, queryFn: q.fn, skillsRoot, claudeExecutable: CLAUDE });
-    const review = await runner.run(request({ phase: "review", overrides: { chrome: false } }));
-    expect(q.calls[0]?.options?.extraArgs).toEqual({ "no-chrome": null });
-    expect(review.skillsLoaded).toEqual(["phases/review"]);
-    await runner.run(request({ phase: "mr-writeup", overrides: { model: OPUS } }));
-    expect(q.calls[1]?.options?.model).toBe(OPUS);
+    expect(noChrome.skillsLoaded).toEqual(["phases/review"]);
   });
 
   it("n'exporte pas ANTHROPIC_API_KEY dans l'env de la session", async () => {
@@ -315,20 +292,13 @@ describe("createAgentRunner", () => {
     expect(sessionEnv({ HOME: "/h", GIT_CEILING_DIRECTORIES: "/a" }, "/h/.sprintsaver").GIT_CEILING_DIRECTORIES).toBe("/a:/h/.sprintsaver");
   });
 
-  it("utilise Sonnet et effort medium pour mr-writeup, et respecte la surcharge de modèle", async () => {
-    const q = fakeQuery([[success({ files: [], count: 0 })], [success({ files: [], count: 0 })]]);
-    const runner = createAgentRunner({
-      config: config({ models: { implement: "claude-custom" } }),
-      gitlab,
-      queryFn: q.fn,
-      skillsRoot,
-      claudeExecutable: CLAUDE,
-    });
-    await runner.run(request({ phase: "mr-writeup" }));
-    await runner.run(request());
+  it("modèle, effort et tours : ceux de la session, résolus par le moteur (amendement 13)", async () => {
+    const q = fakeQuery([[success({ files: [], count: 0 })]]);
+    const runner = createAgentRunner({ config: config(), gitlab, queryFn: q.fn, skillsRoot, claudeExecutable: CLAUDE });
+    await runner.run(request({ phase: "mr-writeup", session: { model: SONNET, effort: "low", chrome: false, maxTurns: 40 } }));
     expect(q.calls[0]?.options?.model).toBe(SONNET);
-    expect(q.calls[0]?.options?.effort).toBe("medium");
-    expect(q.calls[1]?.options?.model).toBe("claude-custom");
+    expect(q.calls[0]?.options?.effort).toBe("low");
+    expect(q.calls[0]?.options?.maxTurns).toBe(40);
   });
 
   it("n'écrit pas de transcript si désactivé", async () => {

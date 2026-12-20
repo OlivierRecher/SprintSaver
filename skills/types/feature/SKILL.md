@@ -12,7 +12,7 @@ Le risque principal d'une fonctionnalité est de construire autre chose, ou dava
 ## Analyse
 
 - **Trouve une fonctionnalité analogue** déjà présente : un endpoint de même forme, un autre écran de liste, un autre export, une autre règle de validation. Elle donne la structure à suivre, les couches à toucher et le style des tests. Cite-la dans le plan.
-- **Consulte l'historique** : `git log --grep` sur le terme métier, `search_issues` sur les tickets fermés similaires, puis `get_issue_closing_mrs` et `get_mr_diff` pour voir comment une fonctionnalité comparable a été livrée (fichiers touchés, migrations, tests). Note ce que tu as examiné dans `precedents`. Si rien ne s'y prête, une liste vide suffit.
+- **Consulte l'historique** : `git log --grep` sur le terme métier, `search_issues` sur les tickets fermés similaires, puis `get_issue_closing_mrs` et `get_mr_diff` pour voir comment une fonctionnalité comparable a été livrée (fichiers touchés, migrations, tests). Note ce que tu as examiné dans `precedents`, le plus souvent en `context`. Réserve `same-fix` au cas où le ticket redemande ce qu'une MR passée a déjà fait ailleurs (même changement sur un autre écran, une autre entité) et où son diff se transpose. Si rien ne s'y prête, une liste vide suffit.
 - **Découpe** : quelles couches changent (données, logique, API, interface) et dans quel ordre. Le plan suit ce découpage.
 - **Cerne les cas limites** : pour chaque entrée nouvelle, que se passe-t-il si elle est vide, absente, trop longue, mal formée, en double, ou si l'utilisateur n'a pas le droit ? Ce que le ticket tranche est couvert par un critère. Ce qu'il ne tranche pas devient une hypothèse alignée sur l'existant, ou une question bloquante si l'enjeu est réel.
 

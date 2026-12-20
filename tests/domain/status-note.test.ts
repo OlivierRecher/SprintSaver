@@ -40,6 +40,11 @@ describe("statusNoteBody", () => {
     expect(body.endsWith(`${SIGNATURE}\n`)).toBe(true);
   });
 
+  it("niveau d'effort du ticket, entre le temps et les compteurs", () => {
+    const body = statusNoteBody({ state: state({}), limits: { testFix: 8, review: 5, ci: 4 }, effort: "high" });
+    expect(body).toContain("12 min · effort high · test/fix 1/8 · review 0/5 · CI 0/4");
+  });
+
   it("bloqué : l'étape bloquée est marquée, la reprise est proposée", () => {
     const body = statusNoteBody({ state: state({ phase: "blocked", phaseBeforeBlock: "tests_green", mrUrl: "https://x/mr/1" }), limits });
     expect(body).toContain("⛔ bloqué");

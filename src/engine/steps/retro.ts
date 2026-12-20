@@ -17,7 +17,7 @@ import { errorMessage } from "../util.js";
 export async function retro(run: TicketRun): Promise<void> {
   const { config, recorder } = run.deps;
   const st = run.state;
-  if (!config.retro.enabled || (st.phase !== "finalized" && st.phase !== "blocked")) return;
+  if (!config.retro.enabled || !run.effort.steps.retro || (st.phase !== "finalized" && st.phase !== "blocked")) return;
   try {
     const workspace = await retroWorkspace(run);
     const summaries = await recorder.readSummaries(run.key);

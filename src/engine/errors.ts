@@ -29,6 +29,8 @@ export type BlockCause =
       ci?: boolean;
       /** Blocage de la boucle de review : `skip review` peut la sauter. */
       review?: boolean;
+      /** Plafond du niveau d'effort atteint (itérations, durée) : un niveau supérieur peut passer. */
+      limit?: boolean;
     }
   | { kind: "needs-info"; reason: string; questions: string[] }
   | {

@@ -5,6 +5,7 @@
  * d'une phrase ne comptent pas : les commentaires de l'outil citent ses commandes en code en ligne sans
  * les déclencher.
  */
+import type { TicketEffort } from "../config/effort.js";
 import { SIGNATURE } from "./comments.js";
 import { GITLAB_TERMS, type ForgeTerms } from "./forge-terms.js";
 
@@ -29,10 +30,12 @@ const PHASE_ALIASES: Record<string, RetryPhase> = {
   ci: "ci",
 };
 
-/** Options valables pour un ticket (`plan`, `opus`, `budget`, `no-chrome`). */
+/** Options valables pour un ticket (`plan`, `effort`, `opus`, `budget`, `no-chrome`). */
 export interface TicketOptions {
   /** Pause après l'analyse : le plan est publié et `go` lance la suite. */
   plan?: boolean;
+  /** Niveau d'effort de ce ticket (ADR, amendement 13), prioritaire sur ceux du projet et de la config. */
+  effort?: TicketEffort;
   /** Opus pour toutes les phases, y compris celles qui tournent sur Sonnet par défaut. */
   opus?: boolean;
   /** Durée maximale de traitement de ce ticket, en minutes (remplace `limits.maxDurationMin`). */
@@ -53,6 +56,7 @@ export type Command =
   | { name: "go"; guidance?: string }
   | { name: "fix"; guidance?: string }
   | { name: "plan" }
+  | { name: "effort"; level: TicketEffort }
   | { name: "opus" }
   | { name: "budget"; minutes: number }
   | { name: "no-chrome" };
@@ -65,6 +69,8 @@ export function optionOf(command: Command): TicketOptions | null {
   switch (command.name) {
     case "plan":
       return { plan: true };
+    case "effort":
+      return { effort: command.level };
     case "opus":
       return { opus: true };
     case "budget":
@@ -85,6 +91,19 @@ export function parseBudget(text: string): number | null {
   const minutes = Math.round(unit.startsWith("m") ? value : value * 60);
   return minutes > 0 ? minutes : null;
 }
+
+const EFFORT_ALIASES: Record<string, TicketEffort> = {
+  low: "low",
+  faible: "low",
+  bas: "low",
+  medium: "medium",
+  moyen: "medium",
+  normal: "medium",
+  high: "high",
+  élevé: "high",
+  eleve: "high",
+  haut: "high",
+};
 
 const COMMAND_LINE = /^\s{0,3}\/saver(?:\s+(.*))?$/i;
 
@@ -161,6 +180,10 @@ function parseOne(head: string, rest: string[], raw: string): ParsedCommand {
       return ok({ name: "fix", guidance: guidanceOf(args, rest) });
     case "plan":
       return ok({ name: "plan" });
+    case "effort": {
+      const level = EFFORT_ALIASES[(tail[0] ?? "").toLowerCase()];
+      return level ? ok({ name: "effort", level }) : bad("`effort` attend `low`, `medium` ou `high`");
+    }
     case "opus":
       return ok({ name: "opus" });
     case "no-chrome":
@@ -195,6 +218,7 @@ export function helpText(terms: ForgeTerms = GITLAB_TERMS): string {
     `- ${cmd("stop")} : pause après la phase en cours ; ${cmd("abort")} : pause immédiate`,
     `- ${cmd("fix [consigne]")} sur une ${terms.mr} livrée : corrige les threads non résolus et la consigne`,
     `- ${cmd("next")} : passe ce ticket en tête de file`,
+    `- ${cmd("effort low|medium|high")} : niveau d'effort de ce ticket (modèles, étapes, plafonds)`,
     `- ${cmd("opus")}, ${cmd("budget 4h")}, ${cmd("no-chrome")} : options de ce ticket`,
     `- ${cmd("restart confirm")} : repart de zéro (branche et état supprimés)`,
   ].join("\n");

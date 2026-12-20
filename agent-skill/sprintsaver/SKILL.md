@@ -19,7 +19,9 @@ Tout ce que l'utilisateur règle vit dans `~/.sprintsaver/` (ou `$SPRINTSAVER_HO
 
 | Besoin | Levier |
 |---|---|
-| couper une option, changer un plafond, un modèle, le label | `config.yaml` (référence complète commentée : `sprintsaver config default`) |
+| couper une option, changer un délai, le label | `config.yaml` (référence complète commentée : `sprintsaver config default`) |
+| changer un modèle, l'effort d'une phase, le nombre de reviews, un plafond | `config.yaml`, `effort.levels.<niveau>` (valeurs effectives : `sprintsaver config effort`) |
+| traiter un ticket plus ou moins à fond | niveau d'effort : `/saver effort low\|medium\|high`, `run --effort`, `effort` du projet ou `effort.default` |
 | commande de setup ou de test d'un projet | `config.yaml`, section du projet (ou relancer `sprintsaver init`) |
 | apprendre un fait durable sur un projet (service à lancer, convention, piège) | `~/.sprintsaver/skills/projects/<projet>.md` |
 | changer la méthode d'une phase (review, analyse…) | skill de l'utilisateur, en complément ou en remplacement |
@@ -29,13 +31,39 @@ Tout ce que l'utilisateur règle vit dans `~/.sprintsaver/` (ou `$SPRINTSAVER_HO
 
 ## Config (`~/.sprintsaver/config.yaml`)
 
-YAML validé par un schéma : `sprintsaver config default` affiche toutes les clés avec leur description et leur valeur par défaut. Les clés courantes : `forge` (`kind: gitlab` ou `github`, `url`, `username`, `userId` ; une seule forge par config), `limits.*` (plafonds), `models.<phase>`, `retro.enabled`, `screenshots.enabled`, `chrome.enabled`, `commands.allowedUsers`, et pour chaque projet `setupCommand`, `testCommand`, `testMode` (`local` ou `ci-only`), `worktreeInclude`. **Jamais de jeton dans la config** : la connexion est celle de `glab` (GitLab) ou de `gh` (GitHub). Sur GitHub, `ciSource` n'a pas d'effet (tous les workflows GitHub Actions du commit sont suivis) et les statuts sont des labels. Une ancienne section `gitlab:` est migrée en `forge` au chargement.
+YAML validé par un schéma : `sprintsaver config default` affiche toutes les clés avec leur description et leur valeur par défaut. Les clés courantes : `forge` (`kind: gitlab` ou `github`, `url`, `username`, `userId` ; une seule forge par config), `effort` (niveaux d'effort, ci-dessous), `limits.commandTimeoutMin` et `limits.ciTimeoutMin` (délais d'attente), `retro.enabled`, `screenshots.enabled`, `chrome.enabled`, `commands.allowedUsers`, et pour chaque projet `setupCommand`, `testCommand`, `testMode` (`local` ou `ci-only`), `worktreeInclude`, `effort`. `models` ne porte plus que les modèles de l'agent d'`init` (`init`, `detect-commands`). **Jamais de jeton dans la config** : la connexion est celle de `glab` (GitLab) ou de `gh` (GitHub). Sur GitHub, `ciSource` n'a pas d'effet (tous les workflows GitHub Actions du commit sont suivis) et les statuts sont des labels. Une ancienne section `gitlab:` est migrée en `forge` au chargement.
+
+### Niveaux d'effort
+
+Un ticket est traité au niveau `low`, `medium` (défaut) ou `high`. Les phases sont rangées par rôle : jugement (analyse, review, vérification des critères : Opus à tous les niveaux, `xhigh` dès `medium`), code (Sonnet en `low`, les tests un cran sous le code), corrections (Sonnet en `low` ; tests rouges et findings sur Sonnet jusqu'à `medium`, CI et conflits sur Opus dès `medium`), rédaction et outils (Sonnet partout). Le niveau fixe tout ce que le ticket coûte : modèle et effort de raisonnement de chaque phase, nombre de sessions de review, reviewers des plugins, captures, Chrome, rétro, plafonds d'itérations, durée maximale et tours par session. **Commence toujours par `sprintsaver config effort`** : il affiche le tableau effectif des trois niveaux (surcharges marquées d'un `*`) ; `--project <nom>` ajoute le niveau des tickets de ce projet.
+
+- Niveau d'un ticket : `/saver effort high` en commentaire, `sprintsaver run <projet>#<iid> --effort high`, sinon `effort` du projet, sinon `effort.default`.
+- Régler un niveau : `effort.levels.<niveau>` surcharge clé par clé les valeurs de l'outil. N'écris que ce qui change.
+
+```yaml
+effort:
+  default: medium
+  levels:
+    low:
+      phases:
+        implement: { model: claude-opus-5-5, effort: high }   # effort : low, medium, high, xhigh, max
+      steps: { retro: true }       # reviewSessions, pluginReviewers, screenshots, chrome, retro, precedentCheck
+    high:
+      limits: { testFix: 10, maxDurationMin: 360 }   # testFix, review, ci, maxDurationMin, maxTurnsPerSession
+projects:
+  - name: boutique
+    effort: low                    # tickets de ce projet en low par défaut
+```
+
+- Phases réglables : analyse, precedent-check, write-tests, implement, test-fix, review, review-fix, verify-criteria, ci-fix, rework, rebase-fix, mr-writeup, ui-captures, retro.
+- `screenshots.enabled`, `chrome.enabled` (et `chrome.phases`) et `retro.enabled` coupent leur étape à tous les niveaux ; les options de ticket `opus` et `no-chrome` passent avant le niveau.
+- Une ancienne config (`models.<phase>`, `limits.testFix`…) est migrée au chargement en surcharges du niveau `medium`.
 
 ## Skills des sessions
 
 Les skills de SprintSaver sont organisés ainsi (chemins relatifs à `skills/`) :
 
-- `phases/<phase>/SKILL.md` : analyse, write-tests, implement, test-fix, review, review-fix, verify-criteria, ci-fix, rework, rebase-fix, mr-writeup, ui-captures, retro ;
+- `phases/<phase>/SKILL.md` : analyse, precedent-check, write-tests, implement, test-fix, review, review-fix, verify-criteria, ci-fix, rework, rebase-fix, mr-writeup, ui-captures, retro ;
 - `types/bug/SKILL.md`, `types/feature/SKILL.md` ;
 - `tools/chrome/SKILL.md` ;
 - `projects/<projet>.md` : connaissances d'un projet (gabarit : `projects/_template.md`).
@@ -77,4 +105,4 @@ events:                         # ne bloquent jamais le ticket ; délai de 30 s
 
 ## Piloter un ticket depuis la forge
 
-En commentaire du ticket ou de la MR (PR sur GitHub), une commande par ligne : `/saver status`, `retry [phase] [consigne]`, `skip ci`, `skip review`, `plan` puis `go`, `stop`, `abort`, `fix [consigne]` (retouche d'une MR livrée), `next`, `opus`, `budget 4h`, `no-chrome`, `restart confirm`. `/saver help` les liste.
+En commentaire du ticket ou de la MR (PR sur GitHub), une commande par ligne : `/saver status`, `retry [phase] [consigne]`, `skip ci`, `skip review`, `plan` puis `go`, `stop`, `abort`, `fix [consigne]` (retouche d'une MR livrée), `next`, `effort low|medium|high`, `opus`, `budget 4h`, `no-chrome`, `restart confirm`. `/saver help` les liste.

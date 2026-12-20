@@ -32,6 +32,7 @@ export function defaultConfigYaml(): string {
   const config = ConfigSchema.parse({ forge: { kind: "gitlab", username: "ton-username", userId: 0 }, projects: [EXAMPLE_PROJECT] });
   const doc = new YAML.Document(config);
   annotate(doc, doc.contents, configJsonSchema() as JsonSchema);
+  appendComment(doc, ["effort", "levels"], EFFORT_LEVELS_EXAMPLE);
   doc.commentBefore = [
     " Config de SprintSaver (~/.sprintsaver/config.yaml), générée par `sprintsaver config default`.",
     " Toutes les clés ont une valeur par défaut, sauf forge et projects, écrits par `sprintsaver init`.",
@@ -39,6 +40,27 @@ export function defaultConfigYaml(): string {
     " Vérifier une config : sprintsaver config check. Autocomplétion : sprintsaver config schema.",
   ].join("\n");
   return doc.toString({ lineWidth: 0 });
+}
+
+/** Exemple de surcharge des niveaux d'effort (ADR, amendement 13) : leur valeur par défaut est vide. */
+const EFFORT_LEVELS_EXAMPLE = [
+  "Exemple :",
+  "  levels:",
+  "    low:",
+  "      phases:",
+  "        implement: { model: claude-opus-5-5, effort: high }",
+  "      steps: { retro: true }",
+  "    high:",
+  "      limits: { testFix: 10, maxDurationMin: 360 }",
+];
+
+/** Ajoute des lignes de commentaire avant la clé au bout de `path`. */
+function appendComment(doc: Document, path: string[], lines: string[]): void {
+  const parent = path.length > 1 ? doc.getIn(path.slice(0, -1), true) : doc.contents;
+  if (!isMap(parent)) return;
+  const pair = parent.items.find((p) => isScalar(p.key) && p.key.value === path[path.length - 1]);
+  if (!pair || !isScalar(pair.key)) return;
+  pair.key.commentBefore = [pair.key.commentBefore, ...lines.map((l) => ` ${l}`)].filter(Boolean).join("\n");
 }
 
 function annotate(doc: Document, node: Node | null, schema: JsonSchema | undefined): void {

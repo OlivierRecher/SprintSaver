@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AgentRunError, ProjectCommandError, type Extensions, type TicketEvent, type TicketState } from "../../src/contracts.js";
 import type { Config, ProjectConfig } from "../../src/config/schema.js";
+import type { EffortLevelOverride, TicketEffort } from "../../src/config/effort.js";
 import { paths } from "../../src/config/paths.js";
 import { createTicketProcessor, InvalidRunOption, mrTitle } from "../../src/engine/processor.js";
 import {
@@ -47,7 +48,7 @@ interface Harness {
   config: Config;
   project: ProjectConfig;
   clock: { now: Date };
-  run: (opts?: { manual?: boolean; acceptCi?: boolean }) => Promise<TicketState>;
+  run: (opts?: { manual?: boolean; acceptCi?: boolean; effort?: TicketEffort }) => Promise<TicketState>;
 }
 
 function harness(
@@ -87,6 +88,11 @@ function harness(
     clock,
     run: (o) => processor.process(project, 12, o),
   };
+}
+
+/** Plafonds du niveau medium (celui des tickets par défaut) surchargés. */
+function mediumLimits(limits: EffortLevelOverride["limits"]): Config["effort"] {
+  return { default: "medium", levels: { medium: { limits } } };
 }
 
 function before(h: Harness, a: string, b: string): void {
@@ -334,7 +340,7 @@ describe("blocages à l'analyse", () => {
 
 describe("boucles", () => {
   it("plafond test/fix : bloqué, WIP poussé, worktree conservé", async () => {
-    const h = harness({ config: { limits: { ...makeConfig().limits, testFix: 2 } } });
+    const h = harness({ config: { effort: mediumLimits({ testFix: 2 }) } });
     h.git.testResults = [red(), red(), red(), red()];
     h.agent.on("test-fix", () => {
       h.git.dirty = true; // la dernière correction laisse des fichiers modifiés
@@ -414,7 +420,7 @@ describe("boucles", () => {
   });
 
   it("plafond de review : bloqué", async () => {
-    const h = harness({ config: { retro: { enabled: false }, limits: { ...makeConfig().limits, review: 1 } } });
+    const h = harness({ config: { retro: { enabled: false }, effort: mediumLimits({ review: 1 }) } });
     h.agent.on("review", () => ({ findings: [{ severity: "blocking", category: "security", description: "injection SQL" }], summary: "" }));
     const state = await h.run();
     expect(state.phase).toBe("blocked");
@@ -511,7 +517,7 @@ describe("CI", () => {
   });
 
   it("plafond d'itérations CI : commentaire de blocage avec l'extrait des logs", async () => {
-    const h = harness({ config: { retro: { enabled: false }, limits: { ...makeConfig().limits, ci: 1 } } });
+    const h = harness({ config: { retro: { enabled: false }, effort: mediumLimits({ ci: 1 }) } });
     h.gitlab.pipelineOutcomes = [ciFailed([job("unit", 31)]), ciFailed([job("unit", 33)])];
     h.gitlab.retryOutcomes = [ciFailed([job("unit", 32)]), ciFailed([job("unit", 34)])];
     const state = await h.run();
@@ -1665,17 +1671,19 @@ describe("mode plan : pause après l'analyse, puis go", () => {
 });
 
 describe("options du ticket : opus, no-chrome, budget", () => {
-  it("opus et no-chrome sont transmis à chaque session ; sans option, rien", async () => {
+  it("opus et no-chrome s'appliquent à chaque session ; sans option, les réglages du niveau", async () => {
     const saved = await stateAt("implemented");
     const h = harness({ config: { retro: { enabled: false } } });
     await h.store.save({ ...saved, options: { opus: true, noChrome: true } });
     await h.run();
     expect(h.agent.requests.length).toBeGreaterThan(0);
-    for (const r of h.agent.requests) expect(r.overrides).toEqual({ model: "claude-opus-5-5", chrome: false });
+    for (const r of h.agent.requests) expect(r.session).toMatchObject({ model: "claude-opus-5-5", chrome: false });
 
     const plain = harness({ config: { retro: { enabled: false } } });
     await plain.run();
-    for (const r of plain.agent.requests) expect(r.overrides).toBeUndefined();
+    const mrWriteup = plain.agent.requests.find((r) => r.phase === "mr-writeup")!;
+    expect(mrWriteup.session).toEqual({ model: "claude-sonnet-5-5", effort: "medium", chrome: false, maxTurns: 150 });
+    expect(plain.agent.requests.find((r) => r.phase === "review")!.session.chrome).toBe(true);
   });
 
   it("budget : remplace la durée maximale de la config pour ce ticket", async () => {
@@ -1689,6 +1697,120 @@ describe("options du ticket : opus, no-chrome, budget", () => {
     const state = await h.run();
     expect(state.phase).toBe("blocked");
     expect(state.blockedReason).toBe("durée maximale atteinte (30 min)");
+  });
+});
+
+describe("niveaux d'effort (ADR, amendement 13)", () => {
+  const reviewer = { plugin: "acme", name: "sécurité", skill: "Cherche les injections." };
+  const withReviewer: Extensions = { checks: () => [], reviewers: () => [reviewer], emit: async () => {} };
+
+  it("medium par défaut : comportement d'avant les niveaux (une review, reviewers des plugins, rétro)", async () => {
+    const h = harness({ extensions: withReviewer });
+    const st = await h.run();
+    expect(st.phase).toBe("finalized");
+    expect(st.options?.effort).toBeUndefined();
+    const reviews = h.agent.requests.filter((r) => r.phase === "review");
+    expect(reviews.map((r) => r.extraSkills?.length ?? 0)).toEqual([0, 1]);
+    expect(h.agent.phases()).toContain("retro");
+    expect(h.agent.requests.find((r) => r.phase === "implement")!.session).toEqual({
+      model: "claude-opus-5-5",
+      effort: "high",
+      chrome: false,
+      maxTurns: 150,
+    });
+    expect(h.gitlab.statusNotes.get(9000)).toContain("effort medium");
+  });
+
+  it("low : code sur Sonnet relu par Opus, une review sans les reviewers des plugins, ni Chrome, ni captures, ni rétro", async () => {
+    const h = harness({ extensions: withReviewer, project: { effort: "low" } });
+    h.agent.on("mr-writeup", () => ({
+      title: "Total",
+      summary: "s",
+      changeKinds: ["ui"],
+      uiScreens: [{ label: "Panier", howToReach: "/cart" }],
+      dataChanges: [],
+    }));
+    const st = await h.run();
+    expect(st.phase).toBe("finalized");
+    const reviews = h.agent.requests.filter((r) => r.phase === "review");
+    expect(reviews).toHaveLength(1);
+    expect(reviews[0]!.session).toEqual({ model: "claude-opus-5-5", effort: "high", chrome: false, maxTurns: 100 });
+    expect(h.agent.phases()).not.toContain("ui-captures");
+    expect(h.agent.phases()).not.toContain("retro");
+    const model = (phase: string) => h.agent.requests.find((r) => r.phase === phase)!.session.model;
+    expect(["write-tests", "implement", "mr-writeup"].map(model)).toEqual(["claude-sonnet-5-5", "claude-sonnet-5-5", "claude-sonnet-5-5"]);
+    expect(["analyse", "verify-criteria"].map(model)).toEqual(["claude-opus-5-5", "claude-opus-5-5"]);
+  });
+
+  it("high : deux reviews indépendantes à chaque passe, Opus en effort xhigh", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    let calls = 0;
+    h.agent.on("review", () => {
+      calls += 1;
+      // Seule la 2e session de la 1re passe voit un problème : il part quand même en correction.
+      return calls === 2
+        ? { findings: [{ severity: "blocking", category: "bug", description: "total négatif" }], summary: "" }
+        : { findings: [], summary: "ok" };
+    });
+    const st = await h.run({ effort: "high" });
+    expect(st.phase).toBe("finalized");
+    expect(st.options?.effort).toBe("high");
+    // Passe complète (2 sessions), correction, passe du delta (2 sessions).
+    expect(h.agent.phases().filter((p) => p === "review")).toHaveLength(4);
+    expect(h.agent.requests.find((r) => r.phase === "review-fix")!.prompt).toContain("total négatif");
+    expect(h.agent.requests.find((r) => r.phase === "implement")!.session).toMatchObject({ model: "claude-opus-5-5", effort: "xhigh" });
+    const facts = h.recorder.summaries.filter((s) => s.phase === "review").flatMap((s) => s.facts);
+    expect(facts.some((f) => f.includes("session 2/2"))).toBe(true);
+  });
+
+  it("l'option du ticket l'emporte sur le projet, qui l'emporte sur la config", async () => {
+    const saved = await stateAt("implemented");
+    const h = harness({ config: { retro: { enabled: false }, effort: { default: "high", levels: {} } }, project: { effort: "low" } });
+    await h.store.save({ ...saved, options: { effort: "medium" } });
+    await h.run();
+    // medium : une session de review en xhigh (high en low, deux sessions en high).
+    expect(h.agent.requests.find((r) => r.phase === "review")!.session.effort).toBe("xhigh");
+    expect(h.agent.phases().filter((p) => p === "review")).toHaveLength(1);
+
+    const fromProject = harness({
+      config: { retro: { enabled: false }, effort: { default: "high", levels: {} } },
+      project: { effort: "low" },
+    });
+    await fromProject.run();
+    expect(fromProject.agent.requests.find((r) => r.phase === "implement")!.session.model).toBe("claude-sonnet-5-5");
+  });
+
+  it("surcharges de la config : modèle d'une phase, étape et plafond d'un niveau", async () => {
+    const h = harness({
+      config: {
+        retro: { enabled: false },
+        effort: {
+          default: "medium",
+          levels: {
+            medium: { phases: { review: { model: "claude-custom" } }, steps: { reviewSessions: 3 }, limits: { maxTurnsPerSession: 60 } },
+          },
+        },
+      },
+    });
+    await h.run();
+    const reviews = h.agent.requests.filter((r) => r.phase === "review");
+    expect(reviews).toHaveLength(3);
+    expect(reviews[0]!.session).toEqual({ model: "claude-custom", effort: "xhigh", chrome: true, maxTurns: 60 });
+  });
+
+  it("plafond atteint : le commentaire de blocage propose le niveau au-dessus, sauf au niveau high", async () => {
+    const blocking = () => ({ findings: [{ severity: "blocking", category: "bug", description: "toujours faux" }], summary: "" });
+    const low = harness({ config: { retro: { enabled: false } }, project: { effort: "low" } });
+    low.agent.on("review", blocking);
+    expect((await low.run()).phase).toBe("blocked");
+    expect(low.gitlab.comments.at(-1)).toContain("plafond d'itérations de review atteint (2)");
+    expect(low.gitlab.comments.at(-1)).toContain("`/saver effort medium` avant `/saver retry`");
+
+    const high = harness({ config: { retro: { enabled: false } }, project: { effort: "high" } });
+    high.agent.on("review", blocking);
+    expect((await high.run()).phase).toBe("blocked");
+    expect(high.gitlab.comments.at(-1)).toContain("plafond d'itérations de review atteint (5)");
+    expect(high.gitlab.comments.at(-1)).not.toContain("/saver effort");
   });
 });
 
@@ -2060,5 +2182,199 @@ describe("plugins (ADR, amendement 9)", () => {
     expect(st.phase).toBe("blocked");
     expect(seen.map((e) => e.event)).toEqual(["ticket.picked", "ticket.blocked"]);
     expect(seen[1]?.reason).toContain("ambiguïtés bloquantes");
+  });
+});
+
+describe("précédents : solution reprise, vérification, repli (ADR, amendement 14)", () => {
+  type P = {
+    ref: string;
+    match: "same-fix" | "doubt" | "context" | "none";
+    why: string;
+    mrs?: number[];
+    commits?: string[];
+    explicit?: boolean;
+  };
+  const analyseWith = (precedents: P[], plan = ["plan de l'analyse"]) => ({
+    type: "bug",
+    summary: "Corriger l'arrondi.",
+    plan,
+    criteria: [],
+    precedents: precedents.map((p) => ({ mrs: [], commits: [], explicit: false, ...p })),
+    assumptions: [],
+    blockingQuestions: [],
+  });
+  const contextOf = (h: Harness, phase: string, n = 0) => h.agent.requests.filter((r) => r.phase === phase)[n]?.context ?? "";
+  const DIFF = "diff --git a/src/cart.ts b/src/cart.ts\n+return Math.round(x * 100) / 100;";
+
+  it("same-fix : le diff de la MR va à l'implémentation et à la review, annoncé sur le ticket", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    h.gitlab.mrDiffs.set(45, DIFF);
+    h.agent.on("analyse", () => analyseWith([{ ref: "#3", match: "same-fix", why: "même arrondi", mrs: [45] }]));
+    const st = await h.run();
+    expect(st.phase).toBe("finalized");
+    expect(h.agent.phases()).not.toContain("precedent-check");
+    expect(st.analysis?.reuse).toEqual({ refs: ["#3"], diff: expect.stringContaining("# #3 : MR !45") });
+    for (const phase of ["implement", "review"]) {
+      expect(contextOf(h, phase)).toContain("# Solution à reprendre");
+      expect(contextOf(h, phase)).toContain("Math.round(x * 100)");
+    }
+    expect(contextOf(h, "mr-writeup")).not.toContain("# Solution à reprendre");
+    expect(h.gitlab.comments.find((c) => c.includes("Pris en charge"))).toContain("**Solution reprise** de #3");
+    expect(st.reuseStart).toBeUndefined(); // retiré aux tests verts
+  });
+
+  it("diff illisible : la solution reste reprise, avec un renvoi vers les outils", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    h.agent.on("analyse", () => analyseWith([{ ref: "#3", match: "same-fix", why: "même arrondi", mrs: [99] }]));
+    const st = await h.run();
+    expect(st.phase).toBe("finalized");
+    expect(st.analysis?.reuse?.diff).toContain("(diff indisponible : MR !99 introuvable)");
+  });
+
+  it("doubt confirmé par la vérification : solution reprise, plan révisé", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    h.gitlab.mrDiffs.set(45, DIFF);
+    h.agent.on("analyse", () =>
+      analyseWith([
+        { ref: "#3", match: "doubt", why: "même message d'erreur", mrs: [45] },
+        { ref: "#4", match: "context", why: "même module" },
+      ]),
+    );
+    h.agent.on("precedent-check", () => ({
+      verdicts: [{ ref: "#3", match: "same-fix", why: "même cause : arrondi avant la TVA" }],
+      plan: ["reprendre l'arrondi de !45", "adapter au nouveau module"],
+    }));
+    const st = await h.run();
+    const check = h.agent.requests.find((r) => r.phase === "precedent-check");
+    expect(check?.prompt).toContain("## #3");
+    expect(check?.prompt).toContain("Math.round(x * 100)");
+    expect(check?.prompt).not.toContain("## #4");
+    expect(h.agent.phases().indexOf("precedent-check")).toBe(h.agent.phases().indexOf("analyse") + 1);
+    expect(st.analysis?.precedents[0]).toMatchObject({ match: "same-fix", why: "même cause : arrondi avant la TVA" });
+    expect(st.analysis?.plan).toEqual(["reprendre l'arrondi de !45", "adapter au nouveau module"]);
+    expect(st.analysis?.reuse?.refs).toEqual(["#3"]);
+    expect(h.log.count("gitlab.mrDiff:45")).toBe(1); // lu une fois pour la vérification et la reprise
+  });
+
+  it("doubt non confirmé, ou sans verdict : contexte, plan de l'analyse gardé", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    h.agent.on("analyse", () =>
+      analyseWith([
+        { ref: "#3", match: "doubt", why: "a", commits: ["abc1234"] },
+        { ref: "#5", match: "doubt", why: "b" },
+      ]),
+    );
+    h.agent.on("precedent-check", () => ({ verdicts: [{ ref: "#3", match: "context", why: "autre cause" }], plan: ["ignoré"] }));
+    const st = await h.run();
+    expect(h.git.diffRanges).toContainEqual(["abc1234^", "abc1234"]);
+    expect(st.analysis?.precedents.map((p) => p.match)).toEqual(["context", "context"]);
+    expect(st.analysis?.reuse).toBeUndefined();
+    expect(st.analysis?.plan).toEqual(["plan de l'analyse"]);
+    expect(contextOf(h, "implement")).not.toContain("# Solution à reprendre");
+  });
+
+  it("niveau low : pas de vérification, les précédents douteux restent du contexte", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    h.agent.on("analyse", () => analyseWith([{ ref: "#3", match: "doubt", why: "a", mrs: [45] }]));
+    const st = await h.run({ effort: "low" });
+    expect(h.agent.phases()).not.toContain("precedent-check");
+    expect(h.log.count("gitlab.mrDiff")).toBe(0);
+    expect(st.analysis?.precedents[0]?.match).toBe("context");
+  });
+
+  it("vérification en échec : le ticket continue, précédents en contexte", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    h.agent.on("analyse", () => analyseWith([{ ref: "#3", match: "doubt", why: "a" }]));
+    h.agent.on("precedent-check", () => {
+      throw new AgentRunError("plantage", "precedent-check", "execution_error");
+    });
+    const st = await h.run();
+    expect(st.phase).toBe("finalized");
+    expect(st.analysis?.precedents[0]?.match).toBe("context");
+    expect(h.recorder.summaries.find((s) => s.phase === "precedent-check")?.outcome).toBe("error");
+  });
+
+  it("précédent désigné explicitement par le ticket : solution reprise sans vérification", async () => {
+    const h = harness({ config: { retro: { enabled: false } } });
+    h.gitlab.mrDiffs.set(45, DIFF);
+    h.agent.on("analyse", () =>
+      analyseWith([{ ref: "!45", match: "doubt", why: "le ticket dit « même correctif que !45 »", explicit: true }]),
+    );
+    const st = await h.run();
+    expect(h.agent.phases()).not.toContain("precedent-check");
+    expect(st.analysis?.precedents[0]?.match).toBe("same-fix");
+    expect(st.analysis?.reuse?.diff).toContain("Math.round"); // MR lue depuis la référence
+  });
+
+  it("tests rouges au plafond avec la solution reprise : elle est écartée et l'implémentation repart de zéro", async () => {
+    const h = harness({ config: { retro: { enabled: false }, effort: mediumLimits({ testFix: 1 }) } });
+    h.gitlab.mrDiffs.set(45, DIFF);
+    h.agent.on("analyse", () => analyseWith([{ ref: "#3", match: "same-fix", why: "même arrondi", mrs: [45] }]));
+    let startSha = "";
+    h.agent.on("implement", (_req, n) => {
+      if (n === 1) startSha = h.git.head;
+      return {
+        summary: "fait",
+        testsAdjusted: n === 1 ? [{ name: "t1", file: "a.test.ts", change: "added", criteria: [], explanation: "x" }] : [],
+        testsPassingLocally: true,
+      };
+    });
+    h.git.testResults = [red(), red()];
+    const st = await h.run();
+
+    expect(st.phase).toBe("finalized");
+    expect(h.agent.phases().filter((p) => p === "implement")).toHaveLength(2);
+    expect(h.log.count(`git.restoreTree:${startSha}`)).toBe(1);
+    expect(h.git.commits).toContain("revert: écarte la solution de #3 (#12)");
+    expect(h.log.indexOf("git.restoreTree")).toBeLessThan(h.log.entries.lastIndexOf("agent.implement"));
+    const second = contextOf(h, "implement", 1);
+    expect(second).not.toContain("# Solution à reprendre");
+    expect(second).toContain("La solution de #3 a été reprise puis écartée : les tests ne passent pas avec elle après 1 correction(s).");
+    expect(h.gitlab.comments.some((c) => c.includes("**Solution de #3 écartée**"))).toBe(true);
+    expect(st.analysis?.precedents[0]?.match).toBe("context");
+    expect(st.analysis?.reuse).toBeUndefined();
+    expect(st.analysis?.reuseAbandoned?.refs).toEqual(["#3"]);
+    expect(st.tests.map((t) => t.name)).not.toContain("t1"); // tests déclarés remis au point de départ
+    expect(st.counters.testFix).toBe(0);
+    const local = h.recorder.summaries.filter((s) => s.phase === "tests-local");
+    expect(local.slice(0, 3).map((s) => s.outcome)).toEqual(["retry", "retry", "ok"]);
+  });
+
+  it("après le repli, un nouveau plafond bloque", async () => {
+    const h = harness({ config: { retro: { enabled: false }, effort: mediumLimits({ testFix: 1 }) } });
+    h.gitlab.mrDiffs.set(45, DIFF);
+    h.agent.on("analyse", () => analyseWith([{ ref: "#3", match: "same-fix", why: "même arrondi", mrs: [45] }]));
+    h.git.testResults = [red(), red(), red(), red()];
+    const st = await h.run();
+    expect(st.phase).toBe("blocked");
+    expect(st.blockedReason).toMatch(/test\/fix/);
+    expect(h.log.count("git.restoreTree")).toBe(1);
+  });
+
+  it("ticket repris après un repli : la nouvelle analyse ne reprend pas la solution écartée", async () => {
+    const saved = await stateAt("blocked");
+    const h = harness({ config: { retro: { enabled: false } } });
+    h.gitlab.mrDiffs.set(45, DIFF);
+    await h.store.save({
+      ...saved,
+      phaseBeforeBlock: "implemented",
+      blockedReason: "plafond",
+      analysis: { ...saved.analysis!, reuseAbandoned: { refs: ["#3"], reason: "les tests ne passent pas" } },
+      reuseStart: { sha: "vieux", tests: [] },
+    });
+    h.agent.on("analyse", () =>
+      analyseWith([
+        { ref: "#3", match: "same-fix", why: "même arrondi", mrs: [45] },
+        { ref: "#6", match: "doubt", why: "autre piste" },
+      ]),
+    );
+    h.agent.on("precedent-check", () => ({ verdicts: [{ ref: "#6", match: "context", why: "non" }], plan: [] }));
+    const st = await h.run();
+    expect(st.phase).toBe("finalized");
+    expect(st.analysis?.precedents.map((p) => p.match)).toEqual(["context", "context"]);
+    expect(st.analysis?.reuse).toBeUndefined();
+    expect(st.analysis?.reuseAbandoned?.refs).toEqual(["#3"]);
+    expect(h.agent.requests.find((r) => r.phase === "precedent-check")?.prompt).not.toContain("## #3");
+    expect(h.log.count("git.restoreTree")).toBe(0);
   });
 });

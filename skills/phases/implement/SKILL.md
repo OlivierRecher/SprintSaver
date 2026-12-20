@@ -20,6 +20,14 @@ Des tests red ont été écrits et commités pour les critères du ticket. Écri
 4. Écris le minimum qui satisfait les critères, de façon idiomatique pour ce dépôt. Minimal ne veut pas dire bâclé : gère les cas limites que le ticket implique ou que le code voisin gère déjà, même sans test dédié.
 5. Lance les tests du ticket, puis la suite complète si elle tient en quelques minutes, sinon les tests des modules touchés. Lance aussi le build ou le typecheck et le lint si le projet en a : la CI les lancera, et un échec y coûte une itération entière.
 
+## Solution d'un précédent
+
+Si le contexte contient « Solution à reprendre », l'analyse a établi que ce ticket a la même cause et touche la même zone qu'un ticket déjà livré. Pars de ce diff :
+
+- reprends l'approche (où corriger, quel mécanisme, quels tests), pas le texte : le code a pu bouger depuis (fichiers déplacés, noms ou signatures changés, utilitaires apparus). Adapte chaque hunk au code actuel ;
+- si un morceau de la solution ne s'applique plus ou ne suffit pas, fais ce qu'il faut et dis dans `summary` en quoi tu t'en écartes et pourquoi ; la review vérifiera cet écart ;
+- si le contexte contient « Solution de précédent écartée », elle a déjà été essayée sans faire passer les tests : ne la reprends pas, cherche la cause dans le code actuel.
+
 ## Ce qu'on évite
 
 - **Changements hors sujet** : refactoring, renommage, reformatage ou correction opportuniste hors du périmètre du ticket. Chaque ligne du diff doit se justifier par le ticket ; le bruit cache les vrais changements au relecteur et multiplie les conflits au rebase. Si tu repères un problème voisin, signale-le dans `summary`.

@@ -26,7 +26,8 @@ import {
   type TicketPhase,
   type TicketState,
 } from "../contracts.js";
-import { OPUS, type AgentPhase, type ProjectConfig, type TicketType } from "../config/schema.js";
+import type { AgentPhase, Config, ProjectConfig, TicketType } from "../config/schema.js";
+import { effortProfile, sessionSettings, type EffortLimits, type EffortProfile, type TicketEffort } from "../config/effort.js";
 import { ticketKey } from "../config/paths.js";
 import { log } from "../log.js";
 import { statusNoteBody } from "../domain/status-note.js";
@@ -116,8 +117,24 @@ export class TicketRun {
     return this.state.worktreePath;
   }
 
-  get limits() {
-    return this.deps.config.limits;
+  /**
+   * Niveau d'effort du ticket et ce qu'il fixe (ADR, amendement 13) : modèles, étapes facultatives, plafonds.
+   * Relu à chaque accès : une option posée entre deux passages s'applique au suivant.
+   */
+  get effort(): EffortProfile {
+    return effortProfile(this.deps.config, this.project, this.stateRef?.options);
+  }
+
+  /** Plafonds effectifs : délais d'attente de la config, itérations et durée du niveau d'effort. */
+  get limits(): Config["limits"] & EffortLimits {
+    return { ...this.deps.config.limits, ...this.effort.limits };
+  }
+
+  /** `run --effort` : le niveau devient une option du ticket, gardée pour les passages suivants. */
+  async setEffort(level: TicketEffort): Promise<void> {
+    if (this.state.options?.effort === level) return;
+    this.state.options = { ...this.state.options, effort: level };
+    await this.save();
   }
 
   /** Vocabulaire de la forge dans les textes postés (MR ou PR). */
@@ -282,6 +299,7 @@ export class TicketRun {
     if (activeMs > maxMin * 60_000) {
       throw new TicketBlocked({
         kind: "generic",
+        limit: true,
         reason: `durée maximale atteinte (${maxMin} min)`,
         details: [`Dernière phase atteinte : ${this.state.phase}`, `Temps de traitement cumulé : ${Math.round(activeMs / 60_000)} min`],
       });
@@ -354,6 +372,7 @@ export class TicketRun {
       running,
       rework: this.state.rework !== undefined,
       limits: this.limits,
+      effort: this.effort.level,
       terms: this.terms,
     });
     try {
@@ -398,13 +417,6 @@ export class TicketRun {
     }
   }
 
-  /** Réglages du ticket posés par commande (`opus`, `no-chrome`) ; absents sans option. */
-  private overrides(): AgentRunRequest<unknown>["overrides"] {
-    const o = this.state.options;
-    if (!o?.opus && !o?.noChrome) return undefined;
-    return { ...(o.opus ? { model: OPUS } : {}), ...(o.noChrome ? { chrome: false } : {}) };
-  }
-
   /** Lance la session d'une phase et enregistre son résumé (faits tirés de la sortie, ou erreur). */
   async runAgent<T>(
     phase: AgentPhase,
@@ -431,7 +443,7 @@ export class TicketRun {
         extraWritableRoots: opts.extraWritableRoots,
         extraSkills: opts.extraSkills,
         abortSignal: this.abortNow,
-        overrides: this.overrides(),
+        session: sessionSettings(this.deps.config, this.effort, phase, this.state.options),
       });
       await this.record({
         phase,

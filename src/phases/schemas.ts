@@ -4,6 +4,7 @@
  * Garder les schémas plats et explicites : ce sont des contrats avec le modèle.
  */
 import { z } from "zod";
+import { PRECEDENT_MATCHES } from "../contracts.js";
 
 export const AnalyseOutput = z.object({
   type: z.enum(["bug", "feature"]).describe("Type retenu si les labels n'ont pas permis de trancher"),
@@ -22,8 +23,17 @@ export const AnalyseOutput = z.object({
     .array(
       z.object({
         ref: z.string().describe("Référence : #iid, !mr, ou sha"),
-        relevant: z.boolean(),
+        match: z
+          .enum(PRECEDENT_MATCHES)
+          .describe(
+            "same-fix : même cause et même zone, solution lue et applicable ; doubt : ressemblance non confirmée ; context : conventions ou piste écartée ; none : sans rapport",
+          ),
         why: z.string(),
+        mrs: z.array(z.number().int().positive()).describe("Numéros des MR qui portent la solution (vide si aucune)"),
+        commits: z.array(z.string()).describe("Sha des commits qui portent la solution hors MR (vide si aucun)"),
+        explicit: z
+          .boolean()
+          .describe("true si le ticket ou un commentaire désigne ce précédent comme la solution à reprendre (« même correctif que #123 »)"),
       }),
     )
     .describe("Tickets/MR/commits similaires examinés"),
@@ -31,6 +41,23 @@ export const AnalyseOutput = z.object({
   blockingQuestions: z.array(z.string()).describe("Questions sans lesquelles on ne peut pas implémenter correctement. Vide si aucune."),
 });
 export type AnalyseOutput = z.infer<typeof AnalyseOutput>;
+
+/** Vérification ciblée des précédents dont l'analyse doutait (ADR, amendement 14). */
+export const PrecedentCheckOutput = z.object({
+  verdicts: z
+    .array(
+      z.object({
+        ref: z.string().describe("Référence du précédent, telle que donnée"),
+        match: z.enum(["same-fix", "context"]).describe("same-fix : la solution s'applique à ce ticket ; context : sinon"),
+        why: z.string().describe("Raison du verdict, en une ou deux phrases"),
+      }),
+    )
+    .describe("Un verdict par précédent à vérifier"),
+  plan: z
+    .array(z.string())
+    .describe("Plan révisé pour reprendre la solution confirmée ; vide si rien n'est confirmé ou si le plan de l'analyse convient"),
+});
+export type PrecedentCheckOutput = z.infer<typeof PrecedentCheckOutput>;
 
 const TestEntrySchema = z.object({
   name: z.string().describe("Nom du test tel qu'il apparaît dans le code"),

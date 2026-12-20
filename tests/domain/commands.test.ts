@@ -36,6 +36,16 @@ describe("parseCommands", () => {
     ]);
   });
 
+  it("effort : niveau low, medium ou high (alias français), sinon erreur", () => {
+    expect(commands("/saver effort high\n/saver effort LOW\n/saver effort moyen")).toEqual([
+      { name: "effort", level: "high" },
+      { name: "effort", level: "low" },
+      { name: "effort", level: "medium" },
+    ]);
+    expect(parseCommands("/saver effort max")[0]).toMatchObject({ ok: false, error: "`effort` attend `low`, `medium` ou `high`" });
+    expect(parseCommands("/saver effort")[0]).toMatchObject({ ok: false });
+  });
+
   it("un commentaire de l'outil (signature) ne contient jamais de commande", () => {
     expect(parseCommands(`/saver stop\n\n${SIGNATURE}`)).toEqual([]);
   });
@@ -90,6 +100,7 @@ describe("optionOf et helpText", () => {
     expect(optionOf({ name: "opus" })).toEqual({ opus: true });
     expect(optionOf({ name: "budget", minutes: 30 })).toEqual({ budgetMin: 30 });
     expect(optionOf({ name: "no-chrome" })).toEqual({ noChrome: true });
+    expect(optionOf({ name: "effort", level: "low" })).toEqual({ effort: "low" });
     expect(optionOf({ name: "stop" })).toBeNull();
   });
 
@@ -106,6 +117,7 @@ describe("optionOf et helpText", () => {
       "abort",
       "fix",
       "next",
+      "effort low|medium|high",
       "opus",
       "budget",
       "no-chrome",

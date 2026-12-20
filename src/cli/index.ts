@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { Command, CommanderError, Option } from "commander";
 import { ConfigError } from "../config/load.js";
+import { TICKET_EFFORTS, type TicketEffort } from "../config/effort.js";
 import { LockError } from "../state/lock.js";
 import { InvalidRunOption } from "../engine/processor.js";
 import { runInit } from "./init.js";
@@ -14,6 +15,7 @@ import {
   agentSkillCommand,
   configCheckCommand,
   configDefaultCommand,
+  configEffortCommand,
   configPathCommand,
   configSchemaCommand,
   pluginInstallCommand,
@@ -141,7 +143,12 @@ program
   .argument("<ticket>", "ticket à traiter, sous la forme <projet>#<iid>")
   .description("Traite ce ticket tout de suite, label ou non")
   .option("--accept-ci", "livre un ticket bloqué pendant la CI sans pipeline vert (signalé dans la MR)")
-  .action(action((ref: string, opts: { acceptCi?: boolean }) => runCommand(ref, opts)));
+  .addOption(
+    new Option("--effort <niveau>", "niveau d'effort de ce ticket, gardé pour la suite (voir `sprintsaver config effort`)").choices([
+      ...TICKET_EFFORTS,
+    ]),
+  )
+  .action(action((ref: string, opts: { acceptCi?: boolean; effort?: TicketEffort }) => runCommand(ref, opts)));
 
 program
   .command("status")
@@ -176,6 +183,11 @@ config
   .command("schema")
   .description("Affiche le JSON Schema de la config, pour l'autocomplétion dans l'éditeur")
   .action(() => configSchemaCommand());
+config
+  .command("effort")
+  .description("Affiche les niveaux d'effort effectifs : modèle et effort par phase, étapes, plafonds")
+  .option("--project <nom>", "niveau par défaut de ce projet")
+  .action(action((opts: { project?: string }) => configEffortCommand(opts)));
 
 const plugin = program.command("plugin").description("Plugins : checks, reviewers, événements et skills ajoutés à SprintSaver");
 plugin

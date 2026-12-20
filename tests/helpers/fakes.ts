@@ -283,8 +283,13 @@ export class FakeGitLab implements GitLabApi {
   async closingMrs() {
     return [];
   }
-  async mrDiff() {
-    return "";
+  /** Diff renvoyé par `mrDiff`, par iid de MR (défaut : vide). */
+  mrDiffs = new Map<number, string>();
+  async mrDiff(_projectId: number, mrIid: number) {
+    this.log.push(`gitlab.mrDiff:${mrIid}`);
+    const diff = this.mrDiffs.get(mrIid);
+    if (diff === undefined) throw new Error(`MR !${mrIid} introuvable`);
+    return diff;
   }
 }
 
@@ -355,6 +360,10 @@ export class FakeGit implements GitOps {
   async discardChanges() {
     this.log.push("git.discardChanges");
     this.dirty = false;
+  }
+  async restoreTree(_wt: string, sha: string) {
+    this.log.push(`git.restoreTree:${sha}`);
+    this.dirty = true;
   }
   async commitAll(_wt: string, message: string): Promise<string | null> {
     // Un commit pendant un rebase arrêté irait sur la HEAD détachée : jamais voulu par le moteur.
@@ -512,7 +521,7 @@ export class FakeAgent implements AgentRunner {
             testable: !b.text.includes("joli"),
             reason: b.text.includes("joli") ? "subjectif" : "test unitaire",
           })),
-          precedents: [{ ref: "#3", relevant: true, why: "même composant" }],
+          precedents: [{ ref: "#3", match: "context", why: "même composant", mrs: [], commits: [], explicit: false }],
           assumptions: ["arrondi bancaire"],
           blockingQuestions: [],
         };

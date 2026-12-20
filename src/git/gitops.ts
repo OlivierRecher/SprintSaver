@@ -373,6 +373,12 @@ export function createGitOps(opts: GitOpsOptions): GitOps {
     await git(["clean", "-fdq"], { cwd: wtPath });
   }
 
+  async function restoreTree(wtPath: string, sha: string): Promise<void> {
+    // Fichiers suivis remis au contenu de `sha`, ceux absents de `sha` supprimés ; les ignorés restent.
+    await git(["restore", `--source=${sha}`, "--staged", "--worktree", "--", "."], { cwd: wtPath });
+    await git(["clean", "-fdq"], { cwd: wtPath });
+  }
+
   async function commitAll(wtPath: string, message: string): Promise<string | null> {
     await ensureToolDirExcluded(wtPath);
     await git(["add", "-A"], { cwd: wtPath });
@@ -503,6 +509,7 @@ export function createGitOps(opts: GitOpsOptions): GitOps {
     createBaseWorktree,
     createDetachedWorktree,
     discardChanges,
+    restoreTree,
     commitAll,
     push,
     headSha,

@@ -55,6 +55,7 @@ export function createStateStore(dir = paths.stateDir()): StateStore {
     for (const field of ["key", "phase", "branch", "updatedAt"] as const) {
       if (typeof obj[field] !== "string") throw new StateFileError(file, `champ « ${field} » manquant ou invalide`);
     }
+    migratePrecedents(obj);
     return obj as unknown as TicketState;
   }
 
@@ -140,4 +141,18 @@ export function newTicketState(init: NewTicketStateInit): TicketState {
 
 function isEnoent(err: unknown): boolean {
   return typeof err === "object" && err !== null && (err as { code?: string }).code === "ENOENT";
+}
+
+/**
+ * Avant l'amendement 14, un précédent n'avait qu'un booléen `relevant`. Un précédent retenu devient du contexte :
+ * l'analyse d'alors n'avait pas établi que sa solution s'appliquait.
+ */
+function migratePrecedents(obj: Record<string, unknown>): void {
+  const analysis = obj.analysis as { precedents?: unknown } | undefined;
+  if (!analysis || !Array.isArray(analysis.precedents)) return;
+  analysis.precedents = analysis.precedents.map((p: Record<string, unknown>) => {
+    if (typeof p.match === "string") return p;
+    const { relevant, ...rest } = p;
+    return { mrs: [], commits: [], explicit: false, ...rest, match: relevant === true ? "context" : "none" };
+  });
 }

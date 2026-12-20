@@ -3,6 +3,9 @@
  *
  * Chaque itération lance la commande de test du projet (mode `local`), puis les `checks` des plugins (ADR,
  * amendement 9), et s'arrête à la première en échec : sa sortie part en correction comme un test rouge.
+ *
+ * Juste après une implémentation qui reprend la solution d'un précédent, le plafond n'est pas un blocage : la
+ * solution est écartée et l'implémentation repart de zéro, avec un nouveau compteur (amendement 14).
  */
 import type { CommandResult } from "../../contracts.js";
 import { FixOutput } from "../../phases/schemas.js";
@@ -10,7 +13,9 @@ import { buildTestFixPrompt } from "../../phases/prompts.js";
 import { log } from "../../log.js";
 import { StopRequested, TicketBlocked } from "../errors.js";
 import { fixFacts } from "../facts.js";
+import { abandonReuse, canAbandonReuse } from "../precedents.js";
 import type { TicketRun } from "../run.js";
+import { implement } from "./implement.js";
 import { extractFailingTests, shortFact } from "../util.js";
 
 /** Une commande à faire passer : la commande de test du projet ou un `check` de plugin. */
@@ -23,8 +28,15 @@ interface Verification {
 
 export async function ensureLocalTestsGreen(run: TicketRun): Promise<void> {
   const verifications = verificationsFor(run);
-  if (verifications.length === 0) return;
   const { state, limits } = run;
+  if (verifications.length === 0) {
+    // Sans test local, rien ne peut écarter une solution reprise : son point de départ ne sert plus.
+    if (state.reuseStart) {
+      delete state.reuseStart;
+      await run.save();
+    }
+    return;
+  }
   for (;;) {
     run.checkDeadline();
     const startedAt = run.now();
@@ -43,7 +55,9 @@ export async function ensureLocalTestsGreen(run: TicketRun): Promise<void> {
       throw new StopRequested(`tests interrompus (${failed.v.command})`);
     }
     const failing = failed ? extractFailingTests(failed.res.output) : [];
-    const willBlock = failed !== undefined && state.counters.testFix + 1 > limits.testFix;
+    const atLimit = failed !== undefined && state.counters.testFix + 1 > limits.testFix;
+    // Au plafond, une solution de précédent reprise est écartée plutôt que de bloquer (amendement 14).
+    const willBlock = atLimit && !canAbandonReuse(run);
     await run.record({
       phase: "tests-local",
       iteration: run.nextIteration("tests-local"),
@@ -60,14 +74,26 @@ export async function ensureLocalTestsGreen(run: TicketRun): Promise<void> {
           : []),
       ],
     });
-    if (!failed) return;
+    if (!failed) {
+      if (state.reuseStart) {
+        delete state.reuseStart;
+        await run.save();
+      }
+      return;
+    }
 
     const { v, res } = failed;
     state.counters.testFix += 1;
     await run.save();
+    if (state.counters.testFix > limits.testFix && canAbandonReuse(run)) {
+      await abandonReuse(run, `les tests ne passent pas avec elle après ${limits.testFix} correction(s)`);
+      await implement(run);
+      continue;
+    }
     if (state.counters.testFix > limits.testFix) {
       throw new TicketBlocked({
         kind: "generic",
+        limit: true,
         reason: `plafond d'itérations test/fix atteint (${limits.testFix})`,
         details: [
           `Commande : \`${v.command}\` (${res.timedOut ? "délai dépassé" : `code de sortie ${res.exitCode}`})`,

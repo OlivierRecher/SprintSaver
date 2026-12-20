@@ -1,12 +1,14 @@
 /** Étape « implemented » : le code qui fait passer les tests. */
 import { ImplementOutput } from "../../phases/schemas.js";
 import { buildImplementPrompt } from "../../phases/prompts.js";
+import { markReuseStart } from "../precedents.js";
 import type { TicketRun } from "../run.js";
 import { mergeTests } from "../util.js";
 
 export async function implement(run: TicketRun): Promise<void> {
   const analysis = run.analysis();
   const ticket = await run.ticketContext();
+  await markReuseStart(run);
   const res = await run.runAgent(
     "implement",
     ImplementOutput,

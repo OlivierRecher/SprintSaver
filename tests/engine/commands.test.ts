@@ -257,7 +257,24 @@ describe("options, next, restart, status", () => {
     const reply = h.gitlab.comments[0]!;
     expect(reply).toContain("⛔ bloqué");
     expect(reply).toContain("> plafond d'itérations de review atteint (3)");
+    expect(reply).toContain("effort medium");
     expect(reply).toContain("review 3/3");
+  });
+
+  it("effort : niveau posé sur un ticket à l'arrêt ou en attente ; status montre ses plafonds", async () => {
+    const h = harness();
+    h.gitlab.notes = [note(1, "me", "/saver effort high\n/saver status")];
+    await h.service.poll();
+    expect((await h.store.load("demo-12"))!.options).toEqual({ effort: "high" });
+    expect(h.gitlab.comments.join("\n")).toContain("Niveau d'effort high : enregistré.");
+    expect(h.gitlab.comments.at(-1)).toContain("effort high");
+    expect(h.gitlab.comments.at(-1)).toContain("review 3/5");
+
+    const queued = harness({ state: null });
+    queued.gitlab.queue = [{ project: queued.config.projects[0]!, iid: 12, title: "t", labeledAt: "1" }];
+    queued.gitlab.notes = [note(1, "me", "/saver effort low")];
+    await queued.service.poll();
+    expect((await queued.commandStore.load("demo-12")).pending).toEqual({ effort: "low" });
   });
 });
 

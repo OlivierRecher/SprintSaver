@@ -5,7 +5,8 @@
  * - `settingSources: []`, `strictMcpConfig` : rien d'implicite ne s'ajoute à la session ;
  * - `bypassPermissions` + garde-fou PreToolUse ;
  * - GitLab en lecture seule via MCP in-process ;
- * - Claude in Chrome (`--chrome`) pour les phases de `config.chrome.phases`, `--no-chrome` ailleurs (ADR, amendement 4) ;
+ * - modèle, effort, tours et Claude in Chrome (`--chrome`, sinon `--no-chrome` ; ADR, amendement 4) donnés par la
+ *   requête, résolus par le moteur depuis le niveau d'effort du ticket (amendement 13) ;
  * - sortie structurée (`outputFormat: json_schema`) revalidée par zod, avec une relance sur la même session ;
  * - transcript JSONL optionnel dans `runs/<ticket>/<phase>-<iteration>.jsonl` (ouvert en ajout : une session
  *   reprise après une interruption s'ajoute à la précédente, après une ligne de séparation) ;
@@ -18,7 +19,6 @@ import { mkdir, open, type FileHandle } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import {
   query,
-  type EffortLevel,
   type Options,
   type SDKMessage,
   type SDKResultMessage,
@@ -27,7 +27,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { AgentRunError, type AgentRunner, type AgentRunRequest, type AgentRunResult, type GitLabApi } from "../contracts.js";
-import { chromeFor, modelFor, type AgentPhase, type Config } from "../config/schema.js";
+import type { AgentPhase, Config } from "../config/schema.js";
 import { paths } from "../config/paths.js";
 import { log } from "../log.js";
 import { resolveClaudeExecutable } from "./claude-path.js";
@@ -56,12 +56,6 @@ export interface AgentRunnerDeps {
 
 /** Tours max accordés à la relance qui ne fait que corriger la sortie structurée. */
 const OUTPUT_FIX_MAX_TURNS = 10;
-
-const LIGHT_PHASES: ReadonlySet<AgentPhase> = new Set<AgentPhase>(["mr-writeup", "retro"]);
-
-export function effortFor(phase: AgentPhase): EffortLevel {
-  return LIGHT_PHASES.has(phase) ? "medium" : "high";
-}
 
 /** Préambule de chaque session, selon la forge (ADR, amendement 12). */
 export function sessionPreamble(kind: ForgeKind = "gitlab"): string {
@@ -259,7 +253,8 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
   }
 
   async function run<T>(req: AgentRunRequest<T>): Promise<AgentRunResult<T>> {
-    const browser = req.overrides?.chrome === false ? false : chromeFor(config, req.phase);
+    // Modèle, effort, Chrome et tours : résolus par le moteur depuis le niveau d'effort du ticket (amendement 13).
+    const { model, effort, chrome: browser, maxTurns } = req.session;
     const skills = await buildSkillContext({
       phase: req.phase,
       ticketType: req.ticketType,
@@ -296,7 +291,6 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
     const onAbort = () => abortController.abort();
     req.abortSignal?.addEventListener("abort", onAbort, { once: true });
 
-    const model = req.overrides?.model ?? modelFor(config, req.phase);
     const options: Options = {
       abortController,
       spawnClaudeCodeProcess: (o) => spawnDetachedClaude(o),
@@ -305,7 +299,7 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
       mcpServersDelivery: "initialize",
       cwd: req.worktreePath,
       model,
-      effort: effortFor(req.phase),
+      effort,
       settingSources: [],
       tools: SESSION_TOOLS,
       strictMcpConfig: true,
@@ -315,7 +309,7 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
       hooks: createGuardHooks(req.worktreePath, req.extraWritableRoots),
       mcpServers: { [forgeMcpServerName(config.forge.kind)]: createGitLabReadServer(deps.gitlab, req.project, config.forge.kind) },
       outputFormat: { type: "json_schema", schema: toOutputJsonSchema(req.outputSchema) },
-      maxTurns: config.limits.maxTurnsPerSession,
+      maxTurns,
       env: sessionEnv(),
       // Explicite dans les deux sens : un réglage personnel de Claude Code ne doit pas l'activer en douce.
       extraArgs: browser ? { chrome: null } : { "no-chrome": null },
@@ -377,8 +371,8 @@ export function createAgentRunner(deps: AgentRunnerDeps): AgentRunner {
       }
 
       log.info(
-        { phase: req.phase, ticket: req.ticketKey, iteration: req.iteration, model, turns: numTurns, durationMs, costUsd },
-        `agent ${req.phase}#${req.iteration} : ${numTurns} tours, ${(durationMs / 1000).toFixed(0)} s, coût estimé ~$${(costUsd ?? 0).toFixed(2)}`,
+        { phase: req.phase, ticket: req.ticketKey, iteration: req.iteration, model, effort, turns: numTurns, durationMs, costUsd },
+        `agent ${req.phase}#${req.iteration} (${model}, effort ${effort}) : ${numTurns} tours, ${(durationMs / 1000).toFixed(0)} s, coût estimé ~$${(costUsd ?? 0).toFixed(2)}`,
       );
 
       return {
