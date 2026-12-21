@@ -16,6 +16,12 @@ Le travail d'ingénierie est confié à des sessions Claude, une par phase, guid
 
 Un plafond atteint ou une question sans réponse passe le ticket « bloqué », avec un commentaire qui dit pourquoi et comment reprendre. Un commentaire de statut suit l'avancement en direct.
 
+## Exemple d'utilisation
+
+Le ticket [claude-empreinte#1](https://github.com/OlivierRecher/claude-empreinte/issues/1), étiqueté `auto::ready` sur GitHub, a été pris en charge puis livré en pull request Ready en 22 minutes. Dans le fil du ticket, on voit les labels changer d'étape, le commentaire de statut se mettre à jour, la prise en charge avec son plan, puis l'annonce de la PR prête à relire.
+
+![Fil d'un ticket GitHub traité par SprintSaver](docs/images/exemple-fil-ticket.png)
+
 ## Démarrage rapide
 
 Prérequis : Node.js ≥ 22, git ≥ 2.30, Claude Code connecté (sans `ANTHROPIC_API_KEY`), et `glab` (GitLab) ou `gh` (GitHub) connecté. Aucun jeton n'est stocké par SprintSaver.
