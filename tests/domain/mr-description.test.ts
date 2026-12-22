@@ -44,6 +44,12 @@ describe("renderMrDescription", () => {
     expect(IN_PROGRESS_BANNER).toBe("> 🚧 Travail en cours — SprintSaver itère encore sur cette MR.");
   });
 
+  it("sans fermeture du ticket : un lien, aucun mot-clé que la forge prendrait pour une fermeture au merge", () => {
+    const md = renderMrDescription(input({ closesIssue: false }));
+    expect(md.startsWith("Ticket : https://gitlab.example.com/g/p/-/issues/42\n\n")).toBe(true);
+    expect(md).not.toMatch(/\b(close[sd]?|fix(e[sd])?|resolve[sd]?|implement(s|ed)?)\b/i);
+  });
+
   it("critères : ouverts visibles, prouvés repliés avec leurs tests, sans la raison de la preuve", () => {
     const md = renderMrDescription(input());
     expect(md).toContain(

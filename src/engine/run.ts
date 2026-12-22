@@ -86,6 +86,7 @@ export class TicketRun {
   lastPushedSha?: string;
   /** `run --accept-ci` : la CI de ce passage est acceptée sans pipeline vert. */
   acceptCi = false;
+  isolated = false;
   /** Logs des jobs CI déjà lus (clé `projet:job`) : résumé de phase, ci-fix et blocage lisent le même. */
   readonly jobLogs = new Map<string, string>();
   /** Début du segment de temps actif pas encore compté dans `state.activeMs` (epoch ms). */

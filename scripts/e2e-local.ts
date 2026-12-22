@@ -7,6 +7,7 @@
  *   npx tsx scripts/e2e-local.ts --effort=low   # niveau d'effort low, medium ou high, avec ses modèles et ses étapes
  *   npx tsx scripts/e2e-local.ts --keep     # garde le dossier temporaire pour inspection
  *   npx tsx scripts/e2e-local.ts --plugin   # avec un plugin (check, reviewer, événement) et un skill projet de l'utilisateur
+ *   npx tsx scripts/e2e-local.ts --isolated # run --isolated (ADR, amendement 15) : la MR seule, aucune écriture sur le ticket
  */
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
@@ -24,6 +25,7 @@ const { createAgentRunner } = await import("../src/agent/runner.js");
 const { createStateStore } = await import("../src/state/store.js");
 const { createRunRecorder } = await import("../src/state/runs.js");
 const { createTicketProcessor } = await import("../src/engine/processor.js");
+const { isolatedDeps } = await import("../src/engine/isolated.js");
 const { FakeGitLab, CallLog, makeIssue } = await import("../tests/helpers/fakes.js");
 const { paths } = await import("../src/config/paths.js");
 const { loadPlugins } = await import("../src/plugins/registry.js");
@@ -176,18 +178,21 @@ const plugins = loadPlugins();
 if (plugins.errors.length > 0) throw new Error(`plugins invalides : ${JSON.stringify(plugins.errors)}`);
 
 // --- Exécution ---------------------------------------------------------------------------------
-const processor = createTicketProcessor({
+const isolated = args.has("--isolated");
+const withheld: string[] = [];
+const deps = {
   config,
   gitlab,
   git: createGitOps({ token: "e2e-token", authorName: config.git.authorName, authorEmail: config.git.authorEmail }),
   agent: createAgentRunner({ config, gitlab, skillLayers: plugins.skillLayers }),
-  store: createStateStore(),
+  store: createStateStore(isolated ? paths.isolatedStateDir() : paths.stateDir()),
   recorder: createRunRecorder(),
   extensions: createExtensions(plugins),
-});
+};
+const processor = createTicketProcessor(isolated ? isolatedDeps(deps, (m) => withheld.push(m)) : deps);
 
 const t0 = Date.now();
-const state = await processor.process(projectConfig, 31);
+const state = await processor.process(projectConfig, 31, { isolated });
 const minutes = ((Date.now() - t0) / 60000).toFixed(1);
 
 // --- Rapport -----------------------------------------------------------------------------------
@@ -254,6 +259,19 @@ if (args.has("--plugin")) {
   );
 }
 
+let isolationBroken = false;
+if (isolated) {
+  const ticketWrites = calls.entries.filter((e) =>
+    /^gitlab\.(addLabel|removeLabel|setStatus|updateIssueDescription|comment|postNote|updateNote)\b/.test(e),
+  );
+  const closes = gitlab.mrUpdates.some((u) => u.patch.description?.includes("Closes #"));
+  isolationBroken = ticketWrites.length > 0 || gitlab.comments.length > 0 || closes;
+  console.log("\n--- Mode isolé ---");
+  console.log(`écritures sur le ticket : ${ticketWrites.join(", ") || "aucune"}`);
+  console.log(`« Closes # » dans la MR : ${closes ? "OUI" : "non"}`);
+  console.log(`retenu et rapporté :\n${withheld.join("\n---\n")}`);
+}
+
 if (args.has("--keep")) console.log(`\nDossier conservé : ${root}`);
 else rmSync(root, { recursive: true, force: true });
-process.exit(state.phase === "finalized" ? 0 : 1);
+process.exit(state.phase === "finalized" && !isolationBroken ? 0 : 1);

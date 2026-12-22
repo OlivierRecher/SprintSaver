@@ -11,6 +11,8 @@ export const paths = {
   config: () => join(sprintsaverHome(), "config.yaml"),
   stateDir: () => join(sprintsaverHome(), "state"),
   stateFile: (ticketKey: string) => join(sprintsaverHome(), "state", `${ticketKey}.json`),
+  /** ADR, amendement 15. */
+  isolatedStateDir: () => join(sprintsaverHome(), "state-isolated"),
   reposDir: () => join(sprintsaverHome(), "repos"),
   repo: (projectName: string) => join(sprintsaverHome(), "repos", projectName),
   worktreesDir: () => join(sprintsaverHome(), "worktrees"),

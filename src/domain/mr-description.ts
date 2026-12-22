@@ -27,6 +27,7 @@ export interface ScreenCapture {
 export interface MrDescriptionInput {
   iid: number;
   issueUrl: string;
+  closesIssue?: boolean;
   summary: string;
   criteria: Criterion[];
   proofs: CriterionProof[];
@@ -67,7 +68,7 @@ export function renderMrDescription(input: MrDescriptionInput): string {
   const blocks: string[] = [];
 
   if (input.inProgress) blocks.push(inProgressBanner(input.terms));
-  blocks.push(`Closes #${input.iid}`);
+  blocks.push(input.closesIssue === false ? `Ticket : ${input.issueUrl}` : `Closes #${input.iid}`);
   blocks.push(input.summary.trim() || "_Pas de résumé._");
 
   const warnings = renderWarnings(input);

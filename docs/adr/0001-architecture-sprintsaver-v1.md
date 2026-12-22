@@ -150,7 +150,7 @@ Mode `bypassPermissions`, avec le répertoire de travail fixé sur le worktree. 
 - Commandes :
   - `sprintsaver init` : scan de GitLab et choix des projets. ~~Les commandes sont **proposées par une session Claude en lecture seule** (outils Read, Glob, Grep), puis validées une à une par l'utilisateur. Une détection simple prend le relais si l'analyse échoue. Viennent ensuite le mapping des statuts et la création des labels manquants, sur proposition.~~ Remplacé par l'amendement 5 : un agent de configuration propose la config complète de chaque projet, commandes vérifiées par une exécution réelle, et l'utilisateur la valide avant toute écriture. La config produite reste modifiable à la main ;
   - `sprintsaver watch` : boucle continue ;
-  - `sprintsaver run <projet>#<iid>` : traite un ticket précis tout de suite, même sans label ; `--accept-ci` livre un ticket bloqué par la CI sans pipeline vert (amendement 7) ;
+  - `sprintsaver run <projet>#<iid>` : traite un ticket précis tout de suite, même sans label ; `--accept-ci` livre un ticket bloqué par la CI sans pipeline vert (amendement 7) ; `--isolated` ne produit que la MR, sans rien écrire sur le ticket (amendement 15) ;
   - `sprintsaver status` : ticket en cours, phase, file d'attente.
 - Mode de test par projet : `local` par défaut. `ci-only` pour les projets qui ne peuvent pas tester en local : la boucle test/fix passe alors par des pushes et la CI.
 
@@ -649,6 +649,35 @@ L'analyse cherchait déjà des précédents (§ 9) et jugeait chacun pertinent o
   - le repli ne joue que sur les tests locaux : en mode `ci-only`, ou si les tests passent et que la review ou la CI échouent, la solution reprise reste en place jusqu'aux plafonds habituels ;
   - les MR et commits lus sont ceux du projet du ticket : la solution d'un autre projet reste du contexte.
 - **Hors périmètre** : recherche de précédents par similarité sémantique (toujours par mots-clés), précédents d'un autre projet, repli déclenché par la review ou la CI.
+
+## Amendement 15 — Passage isolé d'un ticket (2026-12-21)
+
+- **Statut** : accepté. Ajoute un mode à `sprintsaver run` (§ 11) ; déroge, pour ce seul mode, aux écritures sur le ticket des § 4 et 7 et des amendements 8 et 10.
+
+### Contexte
+
+Pour essayer SprintSaver sur un cas concret, sur un projet que l'équipe partage, il faut pouvoir traiter un ticket sans rien changer à ce que l'équipe voit : ni label (créé ou posé), ni statut, ni commentaire, ni case cochée. Seule la MR, produit de l'essai, doit apparaître. `run` écrivait sur le ticket comme `watch`, et le projet devait déjà être configuré, labels créés compris.
+
+### Décision
+
+- **`sprintsaver run --isolated <ticket>`**. Le ticket se désigne par `<projet>#<iid>` ou par son URL sur la forge (GitLab : `…/-/issues/<iid>` ou `…/-/work_items/<iid>` ; GitHub : `…/issues/<iid>`). L'URL doit viser l'instance de la config et un projet configuré.
+- **Écritures retenues** : une enveloppe du port forge (`src/engine/isolated.ts`) ne transmet ni les labels (pose et retrait, donc aucun label créé par GitLab à la volée), ni les statuts, ni les commentaires du ticket et de la MR, ni le commentaire de statut, ni la description du ticket (cases), ni les réactions, réponses et résolutions de fils, ni les suppressions de branche. Le contenu des labels, statuts et commentaires retenus est écrit dans le journal du terminal ; les questions d'un blocage à l'analyse y apparaissent donc.
+- **Écritures gardées** : branche poussée, MR Draft puis Ready assignée à l'utilisateur, relance de jobs CI, captures téléversées pour la description.
+- **Description de MR** : « Ticket : <URL> » au lieu de « Closes #iid » ; le merge de la MR ne ferme pas le ticket. La forge ajoute quand même au ticket sa note système de mention.
+- **Événements des plugins** : non lancés, leurs commandes pouvant écrire n'importe où. Checks et reviewers des plugins tournent normalement.
+- **État rangé à part** (`$SPRINTSAVER_HOME/state-isolated`, `isolated: true` dans l'état) : `watch`, `status` et les commandes `/saver` ne le voient pas. Les options `/saver` en attente (`plan`…) ne sont pas consommées : une pause `plan` attendrait un `go` que personne ne lit. Relancer la même commande reprend un passage interrompu ou bloqué.
+- **Un seul mode par ticket** : `run` sans `--isolated` est refusé sur un ticket qui a un passage isolé, et `--isolated` sur un ticket déjà traité normalement.
+- **Projet pas encore configuré** : `run` donne la commande `init --dry-run --project <url> --output <fichier>` (aucun label créé, rien d'écrit sur la forge), puis `run --isolated --config <fichier> <url>`. `--config` vaut pour toute commande `run`.
+
+### Conséquences
+
+- **Positives** : un essai sur un vrai ticket ne laisse sur la forge que la branche, la MR et ses pipelines ; aucun réglage de la forge n'est nécessaire.
+- **Négatives** :
+  - personne ne voit l'avancement ni les questions sur le ticket : seul le terminal les montre ;
+  - un blocage pour manque d'information ne se lève pas par une réponse sur le ticket : il faut compléter le ticket puis relancer la commande ;
+  - sur GitHub, les captures passent toujours par la branche `sprintsaver/captures` (amendement 12) ;
+  - un passage isolé et un passage normal du même ticket partagent le nom de branche et le dossier du worktree : d'où le refus d'un second mode.
+- **Hors périmètre** : configuration du projet en mémoire au lancement (`init --dry-run` reste une étape séparée), mode isolé pour `watch`.
 
 ## Hors périmètre v1 (reporté)
 

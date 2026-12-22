@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { Command, CommanderError, Option } from "commander";
 import { ConfigError } from "../config/load.js";
-import { TICKET_EFFORTS, type TicketEffort } from "../config/effort.js";
+import { TICKET_EFFORTS } from "../config/effort.js";
 import { LockError } from "../state/lock.js";
 import { InvalidRunOption } from "../engine/processor.js";
 import { runInit } from "./init.js";
 import { watchCommand } from "./watch.js";
-import { runCommand } from "./run.js";
+import { runCommand, type RunOptions } from "./run.js";
 import { statusCommand } from "./status.js";
 import { doctorCommand } from "./doctor.js";
 import { PluginError } from "../plugins/install.js";
@@ -140,15 +140,35 @@ program
 
 program
   .command("run")
-  .argument("<ticket>", "ticket à traiter, sous la forme <projet>#<iid>")
+  .argument("<ticket>", "ticket à traiter : <projet>#<iid> ou son URL sur la forge")
   .description("Traite ce ticket tout de suite, label ou non")
   .option("--accept-ci", "livre un ticket bloqué pendant la CI sans pipeline vert (signalé dans la MR)")
+  .option(
+    "--isolated",
+    "essai sur un cas concret : seule la MR est produite, aucun label, statut ni commentaire sur le ticket, aucun événement de plugin",
+  )
+  .option("--config <fichier>", "config à utiliser au lieu de celle de SprintSaver (ex. produite par init --dry-run --output)")
   .addOption(
     new Option("--effort <niveau>", "niveau d'effort de ce ticket, gardé pour la suite (voir `sprintsaver config effort`)").choices([
       ...TICKET_EFFORTS,
     ]),
   )
-  .action(action((ref: string, opts: { acceptCi?: boolean; effort?: TicketEffort }) => runCommand(ref, opts)));
+  .addHelpText(
+    "after",
+    `
+Mode isolé (--isolated) :
+  La branche est poussée et la MR créée comme d'habitude, mais sans « Closes #iid » : le merge ne ferme pas le ticket.
+  Les labels, statuts, commentaires et cases à cocher qui auraient été écrits sur le ticket sont affichés dans le
+  terminal. L'état du passage est rangé à part ($SPRINTSAVER_HOME/state-isolated) : watch, status et les commandes
+  /saver ne le voient pas. Relancez la même commande pour reprendre un passage interrompu ou bloqué.
+
+Exemples :
+  sprintsaver run mon-projet#42
+  sprintsaver run --isolated https://gitlab.example.com/groupe/projet/-/issues/42
+  sprintsaver init --dry-run --project https://gitlab.example.com/groupe/projet --output /tmp/essai.yaml
+  sprintsaver run --isolated --config /tmp/essai.yaml https://gitlab.example.com/groupe/projet/-/issues/42`,
+  )
+  .action(action((ref: string, opts: RunOptions) => runCommand(ref, opts)));
 
 program
   .command("status")
