@@ -594,6 +594,8 @@ export interface TicketState {
   reviewSkipped?: boolean;
   /** Retouche de la MR livrée en cours (`fix`) : reprise après un blocage. */
   rework?: { guidance?: string };
+  /** Passage isolé (`run --isolated`, ADR amendement 15). */
+  isolated?: boolean;
   /**
    * Point de départ de l'implémentation qui reprend une solution de précédent (amendement 14) : si les tests ne
    * passent pas avec elle, le code revient à ce commit et l'implémentation repart de zéro. Retiré aux tests verts.

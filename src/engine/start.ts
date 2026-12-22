@@ -78,6 +78,7 @@ export async function createState(run: TicketRun, issue: Issue): Promise<void> {
     // Un worktree laissé par un passage précédent (état supprimé) n'est pas réutilisé tel quel.
     recreateWorktree: true,
     ...(pending ? { options: pending } : {}),
+    ...(run.isolated ? { isolated: true } : {}),
   });
   log.info({ ticket: run.key, branch: run.state.branch }, `Prise en charge de ${run.key} : ${issue.title}`);
   await run.save();

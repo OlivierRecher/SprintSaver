@@ -55,6 +55,8 @@ export interface ProcessOptions {
   acceptCi?: boolean;
   /** `run --effort` : niveau d'effort du ticket (ADR, amendement 13), gardé dans ses options pour la suite. */
   effort?: TicketEffort;
+  /** `run --isolated` (ADR, amendement 15). */
+  isolated?: boolean;
 }
 
 export interface TicketProcessor {
@@ -106,6 +108,7 @@ export function createTicketProcessor(deps: TicketProcessorDeps): TicketProcesso
       const run = new TicketRun(deps, project, iid, opts.signal, opts.abortNow);
       await run.init();
       run.acceptCi = acceptCi;
+      run.isolated = opts.isolated === true;
       if (existing && reworking) {
         await start.startRework(run, existing, req?.kind === "fix" ? req.guidance : undefined);
         if (opts.effort) await run.setEffort(opts.effort);

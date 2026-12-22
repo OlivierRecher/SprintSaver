@@ -83,7 +83,8 @@ Git ≥ 2.30 est requis (`--force-if-includes`).
 | Commande | Effet |
 |---|---|
 | `sprintsaver watch` | Boucle continue : interroge la forge toutes les 2 min et traite un ticket à la fois. Un premier Ctrl+C arrête après la phase en cours, un second quitte immédiatement. |
-| `sprintsaver run <projet>#<iid> [--effort low\|medium\|high]` | Traite tout de suite ce ticket, qu'il ait le label ou non. Utile pour mettre au point les skills. `--effort` fixe le niveau d'effort du ticket. |
+| `sprintsaver run <projet>#<iid> [--effort low\|medium\|high]` | Traite tout de suite ce ticket, qu'il ait le label ou non. Utile pour mettre au point les skills. `--effort` fixe le niveau d'effort du ticket. Le ticket peut aussi se donner par son URL. |
+| `sprintsaver run --isolated <url du ticket> [--config <fichier>]` | Essai sur un cas concret : seule la MR est produite. Aucun label, statut, commentaire ni case cochée sur le ticket : ce qui aurait été écrit s'affiche dans le terminal. La MR fait un lien vers le ticket sans le fermer au merge. Projet pas encore configuré : `sprintsaver init --dry-run --project <url du projet> --output <fichier>` (rien n'est écrit sur la forge), puis `--config <fichier>`. |
 | `sprintsaver status` | Affiche le ticket en cours, les tickets bloqués (avec la raison), les livraisons récentes et la file d'attente. |
 | `sprintsaver doctor [--smoke]` | Vérifie la config, git, glab ou gh et sa connexion à chaque projet, Claude Code et les plugins. Avec `--smoke`, lance une mini-session Claude. |
 | `sprintsaver config \| plugin \| skills \| skill` | Personnaliser : voir plus bas. |

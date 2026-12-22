@@ -40,7 +40,8 @@ sprintsaver watch             # traite les tickets auto::ready, un à la fois
 | Commande | Effet |
 |---|---|
 | `sprintsaver watch` | Boucle continue : interroge la forge et traite un ticket à la fois |
-| `sprintsaver run <projet>#<iid>` | Traite immédiatement un ticket donné |
+| `sprintsaver run <projet>#<iid>` | Traite immédiatement un ticket donné (ou son URL) |
+| `sprintsaver run --isolated <url>` | Essai sur un ticket : la MR seule, rien d'écrit sur le ticket |
 | `sprintsaver status` | Ticket en cours, tickets bloqués, livraisons récentes, file d'attente |
 | `sprintsaver doctor` | Diagnostic de la config, des connexions et des plugins |
 

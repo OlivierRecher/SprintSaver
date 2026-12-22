@@ -98,6 +98,7 @@ events:                         # ne bloquent jamais le ticket ; délai de 30 s
 ```
 
 - `sprintsaver plugin new <id>` crée le squelette commenté ; `plugin link <dossier>` lie un plugin en cours d'écriture ; `plugin install <url git>` installe après avoir montré chaque commande ; `plugin remove <id>`.
+- `sprintsaver run --isolated` ne lance aucun événement (checks et reviewers tournent).
 - Un événement arrive en JSON sur l'entrée standard (`event`, `project`, `iid`, `title`, `issueUrl`, `branch`, `mrUrl`, `reason`) ; `$SPRINTSAVER_EVENT` porte son nom.
 - Le skill d'un reviewer décrit l'angle et ce qui est bloquant ; une autre session fait déjà la review générale.
 - Un check doit sortir en code 0 quand tout va bien et afficher une sortie qui aide à corriger.

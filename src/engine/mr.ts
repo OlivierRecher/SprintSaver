@@ -24,6 +24,7 @@ export function mrDescription(st: TicketState, inProgress: boolean, summary?: st
   return renderMrDescription({
     iid: st.iid,
     issueUrl: st.webUrl,
+    closesIssue: st.isolated !== true,
     summary: summary ?? a?.summary ?? "",
     criteria: a?.criteria ?? [],
     proofs: st.proofs,
